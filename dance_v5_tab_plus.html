@@ -1,0 +1,1382 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI 舞蹈打分器 v5+ · 跟拍（标签页音频 + 认人增强）</title>
+<style>
+  :root { --cyan:#00f5ff; --pink:#ff3d9a; --gold:#ffd166; --bg:#070711; --ok:#3ddc84; --bad:#ff5a5f; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:#fff; font-family:-apple-system,"Segoe UI","Microsoft YaHei",sans-serif; user-select:none; }
+  header { display:flex; align-items:center; justify-content:space-between; padding:12px 20px; gap:12px; flex-wrap:wrap; }
+  h1 { margin:0; font-size:20px; letter-spacing:1px; }
+  h1 span { color:var(--cyan); }
+  .controls { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+  select, button { background:#14142a; color:#fff; border:1px solid #2c2c55; border-radius:8px; padding:8px 12px; font-size:14px; }
+  button { cursor:pointer; }
+  button.primary { background:linear-gradient(90deg,#00c2d1,#7b5cff); border:none; font-weight:700; padding:10px 22px; }
+  button:disabled, select:disabled { opacity:.45; cursor:not-allowed; }
+  main { display:grid; grid-template-columns: 1fr 330px; gap:14px; padding:0 20px 20px; }
+  @media (max-width: 960px) { main { grid-template-columns: 1fr; } }
+  .stage { position:relative; background:#000; border:1px solid #23234a; border-radius:14px; overflow:hidden; aspect-ratio:16/9; }
+  video { position:absolute; width:1px; height:1px; opacity:0; pointer-events:none; }
+  canvas { width:100%; height:100%; display:block; }
+  .tl { position:absolute; top:14px; left:14px; background:rgba(5,5,20,.7); border-radius:10px; padding:8px 12px; font-size:14px; line-height:1.6; }
+  .overlay { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:14px; background:rgba(5,5,18,.85); text-align:center; padding:20px; overflow:auto; }
+  .hidden { display:none !important; }
+  aside { background:#0e0e22; border:1px solid #23234a; border-radius:14px; padding:14px 16px; display:flex; flex-direction:column; gap:12px; }
+  aside h2 { font-size:15px; margin:0 0 8px; color:var(--cyan); display:flex; justify-content:space-between; align-items:center; }
+  aside h2 small { color:#8a8aa8; font-weight:400; font-size:12px; }
+  .board { display:flex; flex-direction:column; gap:8px; min-height:120px; }
+  .empty { color:#8a8aa8; font-size:13px; line-height:1.7; padding:10px 0; }
+  .row { display:grid; grid-template-columns: 28px 1fr auto; gap:10px; align-items:center; background:#15152e; border:1px solid #26264c; border-radius:12px; padding:10px 12px; border-left-width:5px; }
+  .row.first { background:linear-gradient(90deg,#2a2410,#15152e); box-shadow:0 0 14px rgba(255,209,102,.25); }
+  .rank { font-size:20px; font-weight:900; text-align:center; color:#fff; }
+  .row.first .rank { color:var(--gold); }
+  .pname { font-weight:700; font-size:15px; }
+  .pstate { font-size:12px; color:#9aa; margin-top:2px; }
+  .pstate.on { color:var(--ok); } .pstate.off { color:#777; }
+  .pscore { font-size:24px; font-weight:900; font-variant-numeric:tabular-nums; text-align:right; }
+  .pcombo { font-size:12px; color:#ffd9ec; text-align:right; }
+  details { border-top:1px solid #1d1d3c; padding-top:10px; }
+  summary { cursor:pointer; color:#aab; font-size:13px; }
+  .step { display:flex; gap:10px; align-items:flex-start; padding:7px 0; border-bottom:1px solid #1b1b38; font-size:13px; }
+  .step:last-of-type { border-bottom:none; }
+  .dot { width:18px; text-align:center; flex:none; }
+  .step small { display:block; color:#aab; margin-top:2px; word-break:break-word; }
+  .st-wait .dot { color:#667; } .st-run .dot { color:var(--gold); } .st-ok .dot { color:var(--ok); } .st-bad .dot { color:var(--bad); }
+  .st-bad small { color:#ffb3b5; }
+  .tips { font-size:12px; color:#9aa; line-height:1.7; margin-top:8px; }
+  .music { display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin:0 20px 12px; padding:10px 14px; background:#0e0e22; border:1px solid #23234a; border-radius:12px; font-size:13px; }
+  .music .mstat { color:#9fb; max-width:360px; }
+  .music .sep { flex:1; }
+  .music label { display:flex; gap:6px; align-items:center; color:#cdd; }
+  .music input[type=number] { background:#14142a; color:#fff; border:1px solid #2c2c55; border-radius:8px; padding:6px 8px; }
+  .music button { padding:6px 10px; font-size:13px; }
+  .musichint { margin:-4px 20px 12px; font-size:12px; color:#ffd166; line-height:1.7; }
+  .bdot { width:14px; height:14px; border-radius:50%; background:#334; display:inline-block; }
+  .bdot.on { background:var(--cyan); box-shadow:0 0 14px var(--cyan); }
+  #refVideo { width:100%; aspect-ratio:16/9; background:#000; border-radius:10px; display:block; }
+  .summary { background:#0e0e22; border:1px solid var(--cyan); border-radius:16px; padding:20px 26px; min-width:min(520px,92%); }
+  .summary h3 { margin:0 0 12px; font-size:24px; color:var(--gold); }
+  .srow { display:grid; grid-template-columns: 30px 1fr auto auto; gap:12px; align-items:center; padding:9px 0; border-bottom:1px solid #1d1d3c; text-align:left; }
+  .srow:last-child { border-bottom:none; }
+  .sgrade { font-size:26px; font-weight:900; color:var(--gold); min-width:54px; text-align:right; }
+</style>
+</head>
+<body>
+<header>
+  <h1>AI <span>舞蹈打分器</span> v4 · 跟拍</h1>
+  <div class="controls">
+    <label>摄像头 <select id="camSelect"><option value="">默认摄像头</option></select></label>
+    <label>人数 <select id="numSelect"><option value="1">1 人</option><option value="2" selected>2 人</option><option value="3">3 人</option><option value="4">4 人</option><option value="5">5 人</option><option value="6">6 人</option></select></label>
+    <label>灵敏度 <select id="sensSelect"><option value="1.3">低</option><option value="1.0" selected>中</option><option value="0.75">高</option></select></label>
+    <label>时长 <select id="durSelect"><option value="30" selected>30 秒</option><option value="60">60 秒</option><option value="0">整首</option></select></label>
+    <label>起点 <input id="startAt" type="number" min="0" step="1" value="0" style="width:62px"> 秒</label>
+    <button id="refreshCams" title="重新读取摄像头列表">刷新</button>
+    <button id="startBtn" class="primary">START</button>
+    <button id="stopBtn" class="hidden">结束</button>
+    <label style="font-size:12px;color:#9ab;white-space:nowrap">识别 <select id="detSel" style="font-size:12px"><option value="scan" selected>精准（不漏人，较慢）</option><option value="fast">流畅（30fps，可能漏人）</option></select></label>
+    <div id="fxWrap" style="position:relative;font-size:12px">
+      <button type="button" id="fxBtn" style="font-size:12px;padding:7px 10px">显示效果 ▾</button>
+      <div id="fxList" class="hidden" style="position:absolute;right:0;top:112%;z-index:60;background:#14142a;border:1px solid #2c2c55;border-radius:10px;padding:8px 12px;min-width:230px;box-shadow:0 10px 30px #000b;line-height:1.9;color:#cfe">
+        <div style="color:#7f8fb0;font-size:11px">可多选（都不选＝只看原画面）</div>
+        <label style="display:block;cursor:pointer"><input type="checkbox" id="glowChk"> 发光轮廓（身体外圈）</label>
+        <label style="display:block;cursor:pointer"><input type="checkbox" id="floorChk"> 脚下光圈</label>
+        <label style="display:block;cursor:pointer"><input type="checkbox" id="haloChk"> 头顶光环</label>
+        <label style="display:block;cursor:pointer"><input type="checkbox" id="brackChk"> 四角追踪框</label>
+        <label style="display:block;cursor:pointer"><input type="checkbox" id="orbChk"> 手脚光球</label>
+        <label style="display:block;cursor:pointer"><input type="checkbox" id="ripChk"> 脚下涟漪（动起来才有）</label>
+        <label style="display:block;cursor:pointer"><input type="checkbox" id="spotChk"> 聚光灯（压暗背景）</label>
+        <label style="display:block;cursor:pointer"><input type="checkbox" id="skelChk"> 骨架点线</label>
+        <label style="display:block;cursor:pointer"><input type="checkbox" id="trailChk"> 手脚拖尾</label>
+        <div style="border-top:1px solid #2c2c55;margin-top:6px;padding-top:6px;display:flex;gap:6px">
+          <button type="button" id="fxAll" style="font-size:11px;padding:3px 8px">全选</button>
+          <button type="button" id="fxNone" style="font-size:11px;padding:3px 8px">全不选</button>
+          <button type="button" id="fxDef" style="font-size:11px;padding:3px 8px">默认</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</header>
+
+<section class="music" id="musicBar">
+  <button id="pickBtn">🎵 选择视频/音乐文件</button>
+  <button id="tabBtn" class="primary" title="跟拍 YouTube：共享正在播放 YouTube 的 Chrome 标签页（含声音）">🖥 共享标签页音频（YouTube）</button>
+  <input type="file" id="fileInput" accept="video/*,audio/*" class="hidden">
+  <span class="mstat" id="musicStatus">未选择文件：使用节拍器模式（可直接 START 体验）</span>
+  <span class="sep"></span>
+  <label>BPM <input id="bpmInput" type="number" min="40" max="300" step="0.1" value="110" style="width:76px"></label>
+  <button id="halfBtn" title="速度减半">÷2</button><button id="dblBtn" title="速度加倍">×2</button>
+  <label>节拍偏移 <button id="offMinus">−</button><b id="offText">0</b> ms <button id="offPlus">+</button></label>
+  <label>延迟补偿 <input id="latRange" type="range" min="0" max="300" value="120" step="10"><b id="latText">120</b> ms</label>
+  <label><input type="checkbox" id="clickChk"> 节拍音</label>
+  <button id="previewBtn">▶ 试听/校准节拍</button>
+  <span class="bdot" id="beatDot"></span>
+</section>
+<div class="musichint hidden" id="liveHint">🖥 <b>标签页音频模式</b>：先在另一个 Chrome 标签页打开 YouTube 并<b>播放</b>，点上面的按钮，在弹窗里选“Chrome 标签页”→ 选中那个 YouTube 标签页 → 勾选“<b>同时分享标签页音频</b>”。约 9 秒后右侧显示“已锁定 BPM”，节拍灯会跟着闪。校准：勾上“节拍音”，听“嗒”声是否和鼓点对齐；不齐就用 <b>− +</b> 调“节拍偏移”（每次 10 毫秒）；速度被认成一半/两倍就点 ÷2 / ×2。<br>提示：YouTube 视频如果暂停或跳转，约 5~7 秒后会自动重新锁定。</div>
+<div class="musichint hidden" id="previewHint">校准：播放时听“嗒”声是否和音乐鼓点对齐。不齐的话，在鼓点响起的瞬间按 <b>空格</b>，或用 <b>← →</b> 微调（每次 10 毫秒）；节拍太慢/太快用 ÷2 / ×2。</div>
+
+<main>
+  <section class="stage" id="stage">
+    <canvas id="canvas" width="1280" height="720"></canvas>
+    <video id="video" playsinline muted></video>
+
+    <div class="tl hidden" id="tl">
+      <div>⏱ <b id="timeText">--</b></div>
+      <div>画面中 <b id="countText">0</b> 人</div>
+    </div>
+
+    <div class="overlay" id="overlay">
+      <div style="font-size:26px;font-weight:800">跟着音乐的节拍跳！让所有人全身入镜</div>
+      <div style="color:#aab;max-width:560px;line-height:1.8">点击 <b>START</b> 并允许摄像头，倒数 3 秒后音乐开始。你的动作重音（挥手、踏步、跳）落在节拍上就得分、涨 COMBO；头顶圆圈显示各自分数，右侧是实时排名。<br>建议人与人之间留出空隙，不要重叠或交换位置。</div>
+      <button class="primary" id="bigStart">START</button>
+    </div>
+
+    <div class="overlay hidden" id="summaryLayer">
+      <div class="summary">
+        <h3 id="sumTitle">最终排名</h3>
+        <div id="sumRows"></div>
+        <div style="margin-top:16px;text-align:center"><button class="primary" id="againBtn">再来一次</button></div>
+      </div>
+    </div>
+  </section>
+
+  <aside>
+    <div id="refPanel" class="hidden"><h2>🎬 参考视频</h2><video id="refVideo" playsinline></video></div>
+    <div>
+      <h2>🏆 排名榜 <small id="boardInfo"></small></h2>
+      <div class="board" id="board"><div class="empty">开始后，进入画面的人会自动加入排名。<br>分数各算各的，按总分实时排序。</div></div>
+    </div>
+    <details id="checks" open>
+      <summary>启动检查</summary>
+      <div class="step st-wait" id="s1"><span class="dot">○</span><div>加载 AI 库<small></small></div></div>
+      <div class="step st-wait" id="s2"><span class="dot">○</span><div>打开摄像头<small></small></div></div>
+      <div class="step st-wait" id="s3"><span class="dot">○</span><div>加载姿态模型<small></small></div></div>
+      <div class="step st-wait" id="s4"><span class="dot">○</span><div>检测到人体<small></small></div></div>
+      <div class="tips">
+        摄像头失败时：<br>
+        · 关闭 Zoom / Teams / 微信 等占用摄像头的程序<br>
+        · Windows 设置 → 隐私和安全性 → 相机，允许桌面应用访问<br>
+        · 在“摄像头”下拉里手动选择内置摄像头<br>
+        · 需要联网（加载 AI 库和模型）
+      </div>
+    </details>
+  </aside>
+</main>
+
+<script type="module">
+const $ = id => document.getElementById(id);
+const video = $('video'), canvas = $('canvas'), ctx = canvas.getContext('2d');
+const COLORS = ['#00f5ff', '#ff3d9a', '#ffd166', '#7dff6b', '#b388ff', '#ff9a3c'];
+
+// ---------- 启动检查面板 ----------
+function setStep(id, state, msg) {
+  const el = $(id);
+  el.className = 'step st-' + state;
+  el.querySelector('.dot').textContent = { wait:'○', run:'…', ok:'✔', bad:'✘' }[state];
+  el.querySelector('small').textContent = msg || '';
+}
+function resetSteps() { ['s1','s2','s3','s4'].forEach(s => setStep(s, 'wait', '')); }
+
+// ---------- 摄像头 ----------
+let stream = null;
+async function listCameras() {
+  try {
+    const devs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput');
+    const sel = $('camSelect'), keep = sel.value;
+    sel.innerHTML = '<option value="">默认摄像头</option>';
+    devs.forEach((d, i) => {
+      const o = document.createElement('option');
+      o.value = d.deviceId; o.textContent = d.label || ('摄像头 ' + (i + 1));
+      sel.appendChild(o);
+    });
+    if ([...sel.options].some(o => o.value === keep)) sel.value = keep;
+  } catch (e) { /* 忽略 */ }
+}
+function camErrorText(e) {
+  const n = e && e.name;
+  if (n === 'NotAllowedError' || n === 'SecurityError') return '权限被拒绝。请点地址栏左侧图标，把“摄像头”改为允许后刷新；并检查 Windows 隐私设置里是否允许桌面应用使用相机。';
+  if (n === 'NotFoundError' || n === 'DevicesNotFoundError') return '没有找到摄像头。请检查摄像头是否被禁用，或换一个摄像头。';
+  if (n === 'NotReadableError' || n === 'TrackStartError') return '摄像头正被其他程序占用（常见：Zoom、Teams、微信、相机 App）。请先关闭它们再试。';
+  if (n === 'OverconstrainedError') return '所选摄像头不支持当前分辨率，请在下拉里换一个摄像头。';
+  return (n || 'Error') + ': ' + (e && e.message ? e.message : '未知错误');
+}
+async function openCamera() {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    throw new Error('当前浏览器不支持摄像头调用，请使用最新版 Chrome 或 Edge，并直接双击打开本文件。');
+  }
+  stopCamera();
+  const id = $('camSelect').value;
+  const base = id ? { deviceId: { exact: id } } : { facingMode: 'user' };
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: { ...base, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+  } catch (e) {
+    if (e.name === 'OverconstrainedError') stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+    else throw e;
+  }
+  video.srcObject = stream;
+  await video.play();
+  await listCameras();
+  const t = stream.getVideoTracks()[0];
+  return t ? t.label : '';
+}
+function stopCamera() {
+  if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
+  video.srcObject = null;
+}
+
+// ---------- AI 姿态模型 (MediaPipe Tasks Vision) ----------
+const TV_VER = '0.10.14';
+let PoseLandmarker, FilesetResolver, DrawingUtils, landmarker = null;
+async function loadLibrary() {
+  if (PoseLandmarker) return;
+  const mod = await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@' + TV_VER + '/vision_bundle.mjs');
+  PoseLandmarker = mod.PoseLandmarker; FilesetResolver = mod.FilesetResolver; DrawingUtils = mod.DrawingUtils;
+}
+async function loadModel(numPoses) {
+  if (landmarker) { await landmarker.setOptions({ numPoses }); await ensureImg(); return 'cached'; }
+  _fs = await FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@' + TV_VER + '/wasm');
+  _mu = 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task';
+  const mk = delegate => PoseLandmarker.createFromOptions(_fs, {
+    baseOptions: { modelAssetPath: _mu, delegate },
+    runningMode: 'VIDEO', numPoses,
+    minPoseDetectionConfidence: 0.4, minPosePresenceConfidence: 0.4, minTrackingConfidence: 0.4
+  });
+  try { landmarker = await mk('GPU'); _dg = 'GPU'; }
+  catch (e) { landmarker = await mk('CPU'); _dg = 'CPU'; }
+  await ensureImg();
+  return _dg;
+}
+
+// ---------- 精准识别：IMAGE 模式 + 窄分块扫描 ----------
+// 视频模式会悄悄丢人。这里每次都“从零”识别（IMAGE 模式），并把画面切成 4 个窄条（各占宽度 40%）放大给检测器，
+// 小一点/远一点的人也看得到。已有玩家所在的分块每轮必扫；另外每轮轮流多扫 1 个分块找新人；人数不满时扫全部。
+let imgLm = null, scanCyc = 0, _fs = null, _mu = '', _dg = 'GPU';
+const TILES = [[0, .4], [.2, .6], [.4, .8], [.6, 1]];
+const scanCv = document.createElement('canvas'), scanCx = scanCv.getContext('2d');
+async function ensureImg() {
+  if (imgLm) return;
+  imgLm = await PoseLandmarker.createFromOptions(_fs, {
+    baseOptions: { modelAssetPath: _mu, delegate: _dg }, runningMode: 'IMAGE', numPoses: 3,
+    minPoseDetectionConfidence: 0.3, minPosePresenceConfidence: 0.3
+  });
+}
+let scanBusy = false;
+async function scanDetect() {
+  const vw = video.videoWidth, vh = video.videoHeight; if (!vw || !imgLm) return [];
+  scanCyc++;
+  const nowT = performance.now(), need = new Set();
+  let present = 0;
+  players.forEach(P => {
+    if (!P.c || (!P.seen && nowT - P.lastSeen > 2000)) return;
+    if (P.seen) present++;
+    let bi = 0, bd = 9; TILES.forEach((t, i) => { const d = Math.abs((t[0] + t[1]) / 2 - P.c.x); if (d < bd) { bd = d; bi = i; } });
+    need.add(bi);
+  });
+  const all = !need.size || present < maxPlayers;
+  const out = [];
+  for (let i = 0; i < TILES.length; i++) {
+    const t = TILES[i];
+    if (!(all || need.has(i) || (scanCyc + i) % 4 === 0)) continue;
+    await new Promise(r => setTimeout(r, 0));                               // 每扫一块让出一次主线程：音频采集、画面绘制不会被长时间堵住
+    const a = t[0], b = t[1], sx = Math.round(a * vw), sw = Math.round((b - a) * vw);
+    if (scanCv.width !== sw || scanCv.height !== vh) { scanCv.width = sw; scanCv.height = vh; }
+    scanCx.drawImage(video, sx, 0, sw, vh, 0, 0, sw, vh);
+    let r; try { r = imgLm.detect(scanCv); } catch (e) { continue; }
+    (r.landmarks || []).forEach(p => {
+      const lm = p.map(q => ({ x: a + q.x * (b - a), y: q.y, z: q.z, visibility: q.visibility }));
+      const vv = k => lm[k].visibility === undefined ? 1 : lm[k].visibility;
+      if (vv(11) < 0.3 || vv(12) < 0.3) return;                               // 肩膀都看不清：多半是幽灵骨架
+      const tx = [lm[11].x, lm[12].x, lm[23].x, lm[24].x], mn = Math.min(...tx), mx = Math.max(...tx);
+      if ((a > 0 && mn < a + 0.012) || (b < 1 && mx > b - 0.012)) return;      // 躯干被分块边缘切掉的人：交给相邻分块（手臂伸出去没关系）
+      const cx = (lm[11].x + lm[12].x + lm[23].x + lm[24].x) / 4, cy = (lm[11].y + lm[12].y + lm[23].y + lm[24].y) / 4;
+      const q = vv(11) + vv(12) + vv(23) + vv(24);
+      const dup = out.find(o => Math.hypot(o.cx - cx, o.cy - cy) < 0.08);
+      if (dup) { if (q > dup.q) { dup.lm = lm; dup.q = q; dup.cx = cx; dup.cy = cy; } return; }
+      out.push({ lm, cx, cy, q });
+    });
+  }
+  return out.map(o => o.lm);
+}
+
+// ---------- 玩家 ----------
+let players = [], maxPlayers = 2, candidates = [], nextId = 1, K = 1.0;
+let running = false, duration = 60, remaining = 0, totalSecs = 0;
+let lastT = 0, lastDetT = 0, lastVideoTime = -1, timerId = null, boardTimer = 0, personSeenOnce = false;
+
+function newPlayer(id) {
+  return { id, color: COLORS[(id - 1) % COLORS.length], lm: null, seen: false, lastSeen: 0, c: null, size: null, partial: false,
+           buf: [], burst: 0, motionEMA: 0, isMoving: false, lastS: null, sp: 0, spMax: 0, spT: null, pv: 0, fl: null, armed: false, pm: 0, ph: [], h: [], peaks: [], lastPeakT: -9, nextBeat: null, nP: 0, nG: 0, nM: 0, missStreak: 0, pop: null, score: 0, shown: 0, combo: 0, maxCombo: 0,
+           activeSecs: 0, activeAccum: 0, idleAccum: 0, upperSum: 0, lowerSum: 0, trails: { 15:[], 16:[], 27:[], 28:[] } };
+}
+
+// 动作强度（窗口幅度法）：
+// 看最近 0.6 秒内，手肘/手腕/膝/踝相对身体的“活动范围”有多大（以躯干长度为单位），
+// 并扣掉一个死区——小于死区的抖动、摇头、手指小动作，一律不算。
+// 用“范围”而不是“瞬时速度”，识别噪声就不会被放大，也和帧率无关。
+const ARM = [13,14,15,16], LEG = [25,26,27,28]; let WIN = 600, MINS = 5;   // 窗口 600 毫秒
+const ON = 0.08, OFF = 0.04;                                  // 开始/停止计分的强度门槛
+function trimmedRange(a) {            // 去掉最大/最小各约 15%，抵抗识别误跳
+  const n = a.length; if (n < 4) return 0;
+  const t = [...a].sort((x, y) => x - y);
+  const k = n >= 7 ? Math.max(1, Math.round(n * 0.15)) : 0;
+  return t[n - 1 - k] - t[k];
+}
+function analyse(lm, now, P) {
+  P.lastS = null;
+  const vis = i => (lm[i].visibility === undefined ? 1 : lm[i].visibility) > 0.5;
+  if (!(vis(11) && vis(12) && vis(23) && vis(24))) { P.partial = true; return null; }
+  P.partial = false;
+  const sx = (lm[11].x + lm[12].x) / 2, sy = (lm[11].y + lm[12].y) / 2;
+  const hx = (lm[23].x + lm[24].x) / 2, hy = (lm[23].y + lm[24].y) / 2;
+  const torso = Math.max(0.08, Math.hypot(sx - hx, sy - hy));
+  const f = { t: now, hy: hy / torso, j: {} };
+  [...ARM, ...LEG].forEach(i => { if (vis(i)) f.j[i] = { x: (lm[i].x - hx) / torso, y: (lm[i].y - hy) / torso }; });
+  P.buf.push(f);
+  while (P.buf.length && now - P.buf[0].t > WIN) P.buf.shift();
+  // 瞬时速度：用来找“动作重音”出现的时刻
+  if (P.buf.length >= 2) {
+    const f0 = P.buf[P.buf.length - 2], dtS = (f.t - f0.t) / 1000;
+    if (dtS > 0.008) {
+      const spd = list => { let sm = 0, c = 0; list.forEach(i => { if (f.j[i] && f0.j[i]) { sm += Math.min(6, Math.hypot(f.j[i].x - f0.j[i].x, f.j[i].y - f0.j[i].y) / dtS); c++; } }); return c ? sm / c : 0; };
+      P.lastS = spd(ARM) + 0.8 * spd(LEG) + Math.min(4, Math.abs(f.hy - f0.hy) / dtS);
+    }
+  }
+  if (P.buf.length < MINS) return null;
+  const exc = i => {
+    const xs = [], ys = [];
+    P.buf.forEach(fr => { if (fr.j[i]) { xs.push(fr.j[i].x); ys.push(fr.j[i].y); } });
+    return xs.length >= MINS ? Math.hypot(trimmedRange(xs), trimmedRange(ys)) : null;
+  };
+  const mean = (list, dead) => { let t = 0, n = 0; list.forEach(i => { const e = exc(i); if (e !== null) { t += Math.max(0, e - dead); n++; } }); return n ? t / n : 0; };
+  const A = mean(ARM, 0.30 * K), L = mean(LEG, 0.20 * K);
+  const B = Math.max(0, trimmedRange(P.buf.map(fr => fr.hy)) - 0.07 * K);    // 髋部上下起伏（跳跃/蹲起）
+  return { up: A, lo: L, total: 1.0 * A + 0.9 * L + 2.0 * B };
+}
+
+// 取一个人的位置中心（用于跨帧匹配身份）
+// ==TRACKER-START==
+// ---------- 认人（身份追踪） ----------
+// MediaPipe 每帧只给“一堆没有身份的骨架”，所以要自己认人。依据三样东西：
+//   1) 位置（含速度预测）  2) 躯干区域的衣服颜色指纹  3) 体型（肩宽）
+// 全局最优配对（匈牙利算法），而不是“谁先到先得”；两人靠太近时不更新颜色模板，也不交换身份。
+const SAMP = { cv: null, cx: null, w: 0, h: 0, data: null };
+function grabFrame(vid) {             // 把摄像头画面缩小成 320 宽，用来取颜色（每个检测帧一次）
+  try {
+    if (!SAMP.cv) { SAMP.cv = document.createElement('canvas'); SAMP.cx = SAMP.cv.getContext('2d', { willReadFrequently: true }); }
+    const vw = vid.videoWidth, vh = vid.videoHeight; if (!vw || !vh) { SAMP.data = null; return; }
+    const W = 320, H = Math.max(2, Math.round(W * vh / vw));
+    if (SAMP.cv.width !== W || SAMP.cv.height !== H) { SAMP.cv.width = W; SAMP.cv.height = H; }
+    SAMP.cx.drawImage(vid, 0, 0, W, H);
+    SAMP.data = SAMP.cx.getImageData(0, 0, W, H).data; SAMP.w = W; SAMP.h = H;
+  } catch (e) { SAMP.data = null; }
+}
+const HB = 27;   // 直方图：0 黑 · 1 白 · 2 灰 · 3~14 色相(淡) · 15~26 色相(浓)
+function torsoHist(lm, data, W, H) {
+  const vis = i => (lm[i].visibility === undefined ? 1 : lm[i].visibility);
+  if (vis(11) < 0.5 || vis(12) < 0.5) return null;
+  const LS = lm[11], RS = lm[12];
+  let LH = lm[23], RH = lm[24];
+  if (vis(23) < 0.5 || vis(24) < 0.5) {                      // 髋不在画面里：沿躯干方向推算（躯干长约 1.3 倍肩宽）
+    const sx = (RS.x - LS.x) * W, sy = (RS.y - LS.y) * H;
+    let nx = -sy, ny = sx; if (ny < 0) { nx = -nx; ny = -ny; }
+    nx *= 1.3 / W; ny *= 1.3 / H;
+    LH = { x: LS.x + nx, y: LS.y + ny }; RH = { x: RS.x + nx, y: RS.y + ny };
+  }
+  const h = new Float32Array(HB); let cnt = 0;
+  const N = 12;
+  for (let a = 0; a < N; a++) for (let b = 0; b < N; b++) {
+    const u = 0.2 + 0.6 * (a + 0.5) / N, v = 0.2 + 0.6 * (b + 0.5) / N;
+    const tx = LS.x + (RS.x - LS.x) * u, ty = LS.y + (RS.y - LS.y) * u, bx = LH.x + (RH.x - LH.x) * u, by = LH.y + (RH.y - LH.y) * u;
+    const px = Math.round((tx + (bx - tx) * v) * W), py = Math.round((ty + (by - ty) * v) * H);
+    if (px < 0 || py < 0 || px >= W || py >= H) continue;
+    const o = (py * W + px) * 4, r = data[o] / 255, g = data[o + 1] / 255, bl = data[o + 2] / 255;
+    const mx = Math.max(r, g, bl), mn = Math.min(r, g, bl), d = mx - mn, s = mx ? d / mx : 0;
+    cnt++;
+    if (mx < 0.22) { h[0]++; continue; }
+    if (s < 0.18) { h[mx > 0.75 ? 1 : 2]++; continue; }
+    let hue = mx === r ? ((g - bl) / d) % 6 : mx === g ? (bl - r) / d + 2 : (r - g) / d + 4; if (hue < 0) hue += 6;
+    const hf = hue * 2, b0 = Math.floor(hf) % 12, fr = hf - Math.floor(hf), base = s < 0.5 ? 3 : 15;   // 软分配到相邻两个色相格，避免边界抖动
+    h[base + b0] += 1 - fr; h[base + (b0 + 1) % 12] += fr;
+  }
+  if (cnt < 40) return null;
+  for (let i = 0; i < HB; i++) h[i] /= cnt;
+  return h;
+}
+function bhatt(a, b) { let s = 0; for (let i = 0; i < HB; i++) s += Math.sqrt(a[i] * b[i]); return Math.sqrt(Math.max(0, 1 - s)); }
+
+function centerOf(lm) {   // 以双肩为准（髋/腿在不在画面里都不影响），再往下取约 0.6 个肩宽，大致是躯干中心
+  const vis = i => (lm[i].visibility === undefined ? 1 : lm[i].visibility);
+  if (vis(11) > 0.3 && vis(12) > 0.3) {
+    const mx = (lm[11].x + lm[12].x) / 2, my = (lm[11].y + lm[12].y) / 2, sw = Math.hypot(lm[11].x - lm[12].x, lm[11].y - lm[12].y);
+    return { x: mx, y: my + 0.6 * sw };
+  }
+  return { x: lm[0].x, y: lm[0].y + 0.15 };
+}
+function describe(lm) {
+  const v = i => (lm[i].visibility === undefined ? 1 : lm[i].visibility) > 0.6;
+  return { lm, c: centerOf(lm), size: Math.hypot(lm[11].x - lm[12].x, lm[11].y - lm[12].y), ok: v(11) && v(12) && v(23) && v(24), sOk: v(11) && v(12),
+           hist: SAMP.data ? torsoHist(lm, SAMP.data, SAMP.w, SAMP.h) : null };
+}
+
+function hungarian(a, n) {            // 经典匈牙利算法（最小代价），a 为 n×n 矩阵；返回 行→列
+  const INF = 1e18, u = new Float64Array(n + 1), v = new Float64Array(n + 1), p = new Int32Array(n + 1), way = new Int32Array(n + 1);
+  for (let i = 1; i <= n; i++) {
+    p[0] = i; let j0 = 0; const minv = new Float64Array(n + 1).fill(INF), used = new Uint8Array(n + 1);
+    do {
+      used[j0] = 1; const i0 = p[j0]; let delta = INF, j1 = 0;
+      for (let j = 1; j <= n; j++) if (!used[j]) {
+        const cur = a[(i0 - 1) * n + (j - 1)] - u[i0] - v[j];
+        if (cur < minv[j]) { minv[j] = cur; way[j] = j0; }
+        if (minv[j] < delta) { delta = minv[j]; j1 = j; }
+      }
+      for (let j = 0; j <= n; j++) { if (used[j]) { u[p[j]] += delta; v[j] -= delta; } else minv[j] -= delta; }
+      j0 = j1;
+    } while (p[j0] !== 0);
+    do { const j1 = way[j0]; p[j0] = p[j1]; j0 = j1; } while (j0);
+  }
+  const res = new Int32Array(n).fill(-1);
+  for (let j = 1; j <= n; j++) if (p[j]) res[p[j] - 1] = j - 1;
+  return res;
+}
+
+let trackNotice = 0;
+const lostSecOf = (P, now) => P.seen ? 0 : Math.max(0, (now - P.lastSeen) / 1000);
+function assignDetections(dets, now) {
+  const Dn = dets.length, Pn = players.length, result = new Map();
+  const BIG = 1e4, n = Math.max(Dn, Pn);
+  const info = [];                                   // 每对 (检测, 玩家) 的距离/颜色，之后更新模板要用
+  if (Dn && Pn) {
+    const cost = new Float64Array(n * n).fill(BIG);
+    for (let pi = 0; pi < Pn; pi++) {
+      const P = players[pi]; if (!P.c) continue;
+      const dtp = P.cT ? Math.min(0.4, (now - P.cT) / 1000) : 0;
+      const pred = { x: P.c.x + (P.vx || 0) * dtp * 0.6, y: P.c.y + (P.vy || 0) * dtp * 0.6 };
+      const lost = lostSecOf(P, now);
+      const R = P.seen ? 0.3 : (lost <= 4 ? 0.25 + 0.07 * lost : 0.6);       // 离开越久，允许找回的范围越大
+      const tplOK = P.tpl && P.tn >= 12;
+      for (let di = 0; di < Dn; di++) {
+        const d = dets[di], dist = Math.hypot(d.c.x - pred.x, d.c.y - pred.y);
+        if (dist >= R) continue;
+        if (P.size && d.size) { const r = d.size / P.size; if (r < 0.6 || r > 1.67) continue; }
+        const col = (tplOK && d.hist) ? bhatt(P.tpl, d.hist) : null;
+        if (col !== null && col > 0.6 && dist > 0.06) continue;               // 衣服颜色明显不同，且不是紧挨着的 → 不是同一个人
+        if (lost > 4 && !(col !== null && col < 0.5)) continue;               // 离开很久的人，只凭外观认回
+        cost[pi * n + di] = 0.55 * (dist / R) + 0.45 * (col === null ? 0.35 : Math.min(1.5, col / 0.6));
+      }
+    }
+    const asg = hungarian(cost, n);
+    for (let pi = 0; pi < Pn; pi++) { const di = asg[pi]; if (di >= 0 && di < Dn && cost[pi * n + di] < BIG) result.set(pi, di); }
+  }
+  const matchedD = new Set(result.values());
+
+  // 速度 / 颜色模板 / 靠太近时暂停计分
+  players.forEach(P => { P.hold = false; });
+  const dd = (a, b) => Math.hypot(a.c.x - b.c.x, a.c.y - b.c.y);
+  result.forEach((di, pi) => {
+    const P = players[pi], d = dets[di];
+    if (P.c && P.cT) {
+      const dt = (now - P.cT) / 1000;
+      if (dt > 0.005 && dt < 0.3) { P.vx = 0.6 * (P.vx || 0) + 0.4 * (d.c.x - P.c.x) / dt; P.vy = 0.6 * (P.vy || 0) + 0.4 * (d.c.y - P.c.y) / dt; }
+      else { P.vx = 0; P.vy = 0; }
+    }
+    P.cT = now;
+    let isolated = true;
+    dets.forEach((o, oi) => { if (oi !== di && dd(o, d) < 0.2) isolated = false; });
+    if (d.hist && isolated && d.ok) {                                         // 只在“一个人单独站着、身体完整”时学习外观
+      if (!P.tpl) { P.tpl = Float32Array.from(d.hist); P.tn = 1; }
+      else if (P.tn < 12 || bhatt(P.tpl, d.hist) < 0.5) {
+        const a = Math.max(0.05, 1 / (P.tn + 1));
+        for (let i = 0; i < HB; i++) P.tpl[i] += a * (d.hist[i] - P.tpl[i]);
+        P.tn++;
+      }
+    }
+  });
+  const rs = [...result.entries()];
+  for (let i = 0; i < rs.length; i++) for (let j = i + 1; j < rs.length; j++) {
+    const [pa, da] = rs[i], [pb, db] = rs[j];
+    if (dd(dets[da], dets[db]) < 0.15) {                                      // 两人靠得太近：分不清时，这段时间不计分
+      const A = players[pa], B = players[pb];
+      const similar = !(A.tpl && B.tpl && A.tn >= 12 && B.tn >= 12) || bhatt(A.tpl, B.tpl) < 0.3;
+      if (similar) { A.hold = true; B.hold = true; }
+    }
+  }
+
+  // 新面孔：连续出现约 10 帧、肩膀完整，且同时在场的人数没满，才成为新玩家
+  const nextCands = [], claimed = new Set();
+  let active = players.filter(P => P.seen || lostSecOf(P, now) < 6).length;
+  dets.forEach((d, di) => {
+    if (matchedD.has(di)) return;
+    let ci = -1, best = 0.15;
+    candidates.forEach((c, k) => { if (claimed.has(k)) return; const x = Math.hypot(c.c.x - d.c.x, c.c.y - d.c.y); if (x < best) { best = x; ci = k; } });
+    const n2 = ci >= 0 ? candidates[ci].n + 1 : 1;
+    if (ci >= 0) claimed.add(ci);
+    if (n2 >= 10 && d.sOk) {
+      if (active < maxPlayers && players.length < 12) {
+        active++;
+        const P = newPlayer(nextId++);
+        if (d.hist) { P.tpl = Float32Array.from(d.hist); P.tn = Math.min(n2, 12); }
+        P.cT = now; players.push(P); result.set(players.length - 1, di); matchedD.add(di);
+        return;
+      }
+      trackNotice = now;                                                       // 满员，这个人暂时不计入
+    }
+    nextCands.push({ c: d.c, n: n2 });
+  });
+  candidates = nextCands;
+  return result;
+}
+function drawTrackNotice(ctx, w, h, now) {
+  if (now - trackNotice > 1500) return;
+  ctx.save(); ctx.textAlign = 'center'; ctx.fillStyle = '#ffd166'; ctx.shadowColor = '#000'; ctx.shadowBlur = 8; ctx.font = '700 ' + Math.round(h * 0.04) + 'px Segoe UI, sans-serif';
+  ctx.fillText('有人没被计入：人数已满，请在上方调大“人数”后重新开始', w / 2, h - h * 0.12); ctx.restore();
+}
+// ==TRACKER-END==
+
+const fmt = n => Math.round(n).toLocaleString('en-US');
+const fmtTime = s => String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
+
+// ---------- 星星特效 ----------
+let stars = [];
+function spawnStars(x, y, r, color, n) {
+  for (let i = 0; i < n; i++) {
+    const ang = -Math.PI / 2 + (Math.random() - 0.5) * Math.PI * 1.5;
+    const sp = r * (3 + Math.random() * 6);
+    const pick = Math.random();
+    stars.push({ x: x + (Math.random() - 0.5) * r, y: y - r * 0.3, vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp,
+                 life: 0, ttl: 0.7 + Math.random() * 0.6, size: r * (0.16 + Math.random() * 0.24),
+                 rot: Math.random() * 6.28, vr: (Math.random() - 0.5) * 9,
+                 color: pick < 0.4 ? '#ffffff' : pick < 0.7 ? '#ffd166' : color });
+  }
+}
+function drawStar(cx, cy, R, rot) {
+  ctx.beginPath();
+  for (let i = 0; i < 10; i++) {
+    const a = rot + i * Math.PI / 5 - Math.PI / 2, rad = i % 2 === 0 ? R : R * 0.45;
+    const px = cx + Math.cos(a) * rad, py = cy + Math.sin(a) * rad;
+    i ? ctx.lineTo(px, py) : ctx.moveTo(px, py);
+  }
+  ctx.closePath(); ctx.fill();
+}
+
+// ==BEAT-CORE-START==
+// 节拍检测：频谱通量(onset) → 自相关估计速度 → 梳状滤波求相位。全部在浏览器本地完成。
+function fftInPlace(re, im) {
+  const n = re.length;
+  for (let i = 1, j = 0; i < n; i++) {
+    let bit = n >> 1;
+    for (; j & bit; bit >>= 1) j ^= bit;
+    j ^= bit;
+    if (i < j) { let t = re[i]; re[i] = re[j]; re[j] = t; t = im[i]; im[i] = im[j]; im[j] = t; }
+  }
+  for (let len = 2; len <= n; len <<= 1) {
+    const ang = -2 * Math.PI / len, wr = Math.cos(ang), wi = Math.sin(ang), half = len >> 1;
+    for (let i = 0; i < n; i += len) {
+      let cr = 1, ci = 0;
+      for (let k = 0; k < half; k++) {
+        const a = i + k, b = a + half;
+        const vr = re[b] * cr - im[b] * ci, vi = re[b] * ci + im[b] * cr;
+        re[b] = re[a] - vr; im[b] = im[a] - vi; re[a] += vr; im[a] += vi;
+        const ncr = cr * wr - ci * wi; ci = cr * wi + ci * wr; cr = ncr;
+      }
+    }
+  }
+}
+
+const ONSET_N = 512, ONSET_HOP = 128;
+async function onsetEnvelope(x, sr, progress) {
+  const N = ONSET_N, hop = ONSET_HOP, bins = 120;
+  const win = new Float32Array(N);
+  for (let i = 0; i < N; i++) win[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / (N - 1));
+  const nFrames = Math.max(0, Math.floor((x.length - N) / hop));
+  const env = new Float32Array(nFrames), prev = new Float32Array(bins);
+  const re = new Float32Array(N), im = new Float32Array(N);
+  for (let f = 0; f < nFrames; f++) {
+    const o = f * hop;
+    for (let i = 0; i < N; i++) { re[i] = x[o + i] * win[i]; im[i] = 0; }
+    fftInPlace(re, im);
+    let flux = 0;
+    for (let b = 1; b <= bins; b++) {
+      const m = Math.log(1 + 200 * Math.hypot(re[b], im[b]) / N);
+      const d = m - prev[b - 1]; if (d > 0) flux += d; prev[b - 1] = m;
+    }
+    env[f] = flux;
+    if (progress && f % 2500 === 0) { progress(f / nFrames); await new Promise(r => setTimeout(r, 0)); }
+  }
+  return env;
+}
+
+// env: 起始强度曲线；hopSec: 每帧秒数；hintBpm: 已知的大致 BPM（可选，给了就只在 ±4% 内找）
+// 返回 { bpm, first, period, conf, ratio }；ratio = 最佳相位的得分 / 平均相位得分，越大说明节拍越清晰
+function estimateBeats(env, hopSec, frameOffsetSec, hintBpm) {
+  const n = env.length;
+  if (n < 300) return null;
+  const w = Math.round(0.6 / hopSec);
+  const cs = new Float64Array(n + 1);
+  for (let i = 0; i < n; i++) cs[i + 1] = cs[i] + env[i];
+  const e = new Float32Array(n);
+  let s2 = 0;
+  for (let i = 0; i < n; i++) {
+    const a = Math.max(0, i - w), b = Math.min(n, i + w + 1);
+    const v = Math.max(0, env[i] - (cs[b] - cs[a]) / (b - a));
+    e[i] = v; s2 += v * v;
+  }
+  const sd = Math.sqrt(s2 / n) || 1;
+  for (let i = 0; i < n; i++) e[i] /= sd;
+  const g = x => { const r = Math.round(x); if (r < 1 || r >= n - 1) return 0; return e[r] + 0.5 * (e[r - 1] + e[r + 1]); };
+  const comb = (p, phi) => { let s = 0, k = 0; for (let x = phi; x < n - 2; x += p, k++) s += g(x); return s / Math.max(1, k); };
+
+  let bestLag, bpm0 = null;
+  if (hintBpm) {
+    bestLag = 60 / (hintBpm * hopSec);
+  } else {
+    const minLag = Math.floor(60 / 200 / hopSec), maxLag = Math.ceil(60 / 60 / hopSec);
+    const top = Math.min(n - 2, 2 * maxLag + 2);
+    const ac = new Float64Array(top + 1);
+    for (let lag = Math.max(1, minLag); lag <= top; lag++) {
+      let s = 0; const lim = n - lag;
+      for (let i = 0; i < lim; i++) s += e[i] * e[i + lag];
+      ac[lag] = s / lim;
+    }
+    let bestSc = -1; bestLag = minLag;
+    for (let lag = minLag; lag <= maxLag; lag++) {
+      const bpm = 60 / (lag * hopSec);
+      const prior = Math.exp(-0.5 * Math.pow(Math.log2(bpm / 115) / 0.8, 2));
+      const sc = (ac[lag] + 0.5 * (ac[2 * lag] || 0)) * prior;
+      if (sc > bestSc) { bestSc = sc; bestLag = lag; }
+    }
+    bpm0 = 60 / (bestLag * hopSec);
+  }
+
+  // 在 ±3%（给了提示则 ±4%）的速度范围内细调，同时找相位（梳状滤波：所有拍点处的起始强度平均值最大）
+  const span = hintBpm ? 0.04 : 0.03;
+  let best = { score: -1, p: bestLag, phi: 0 };
+  for (let rel = -span; rel <= span + 0.0001; rel += 0.001) {
+    const p = bestLag / (1 + rel);
+    for (let phi = 0; phi < p; phi += 1) {
+      const m = comb(p, phi);
+      if (m > best.score) best = { score: m, p, phi };
+    }
+  }
+  // 倍频校正：速度过低时，取加倍后的速度（在加倍后的位置上重新细调）
+  if (!hintBpm && 60 / (best.p * hopSec) < 85 && 60 / (best.p / 2 * hopSec) <= 185) {
+    let h = { score: -1, p: best.p / 2, phi: best.phi };
+    for (let rel = -0.015; rel <= 0.0151; rel += 0.001) {
+      const p = best.p / 2 / (1 + rel);
+      for (let d = -3; d <= 3; d++) {
+        const phi = ((best.phi + d) % p + p) % p, m = comb(p, phi);
+        if (m > h.score) h = { score: m, p, phi };
+      }
+    }
+    best = h;
+  }
+  // 清晰度：最佳相位 vs 所有相位的平均
+  let sum = 0, cnt = 0;
+  for (let phi = 0; phi < best.p; phi += 1) { sum += comb(best.p, phi); cnt++; }
+  const ratio = best.score / ((sum / Math.max(1, cnt)) || 1);
+  const period = best.p * hopSec;
+  return { bpm: 60 / period, first: best.phi * hopSec + frameOffsetSec + 0.009, period, conf: best.score, bpm0, ratio };
+}
+
+// ---------- 实时节拍跟踪（听正在播放的音乐） ----------
+// 输入：不断 push 进来的单声道音频块（已降采样到 sr），以及每块结束时的挂钟时间（毫秒）。
+class LiveBeat {
+  constructor(sr, capSec = 16) { this.sr = sr; this.cap = Math.floor(sr * capSec); this.x = new Float32Array(this.cap); this.reset(); }
+  reset() { this.n = 0; this.base = 0; this.t0 = Infinity; }
+  keepLast(sec) { this.base = Math.max(this.base, this.n - Math.floor(sec * this.sr)); }      // 丢掉更早的音频（跳转后旧节拍已无意义）
+  push(block, wallEndMs) {
+    for (let i = 0; i < block.length; i++) this.x[(this.n + i) % this.cap] = block[i];
+    this.n += block.length;
+    const t0 = wallEndMs - this.n / this.sr * 1000;
+    if (t0 < this.t0) this.t0 = t0;        // 取最小值：调度延迟只会让回调变晚，不会提前，所以最小值最接近真实起点
+  }
+  seconds() { return Math.min(this.n - this.base, this.cap) / this.sr; }
+  // 返回 { bpm, period, anchor(挂钟秒), ratio }，anchor 是窗口内某个拍点的时刻
+  async analyse(hintBpm, winSec = 10) {
+    const len = Math.min(this.n - this.base, this.cap, Math.floor(this.sr * winSec));
+    if (len < this.sr * Math.min(5, winSec)) return null;
+    const x = new Float32Array(len), start = this.n - len;
+    let e2 = 0;
+    for (let i = 0; i < len; i++) { const v = this.x[(start + i) % this.cap]; x[i] = v; e2 += v * v; }
+    if (e2 / len < 1e-7) return null;                       // 基本是静音
+    const env = await onsetEnvelope(x, this.sr);
+    const r = estimateBeats(env, ONSET_HOP / this.sr, ONSET_N / 2 / this.sr, hintBpm);
+    if (!r) return null;
+    const winStartSec = (this.t0 + start / this.sr * 1000) / 1000;
+    return { bpm: r.bpm, period: r.period, anchor: winStartSec + r.first, ratio: r.ratio };
+  }
+}
+// 跳转检测：用最近 4 秒的短窗口估计相位，与已锁定的相位比较；连续 2 次偏离 >80ms 视为跳转/暂停恢复
+function jumpCheck(lock, rShort, nowSec) {
+  if (!lock.locked || !rShort || rShort.ratio < 1.5) return false;
+  const near = rShort.anchor + Math.round((nowSec - rShort.anchor) / rShort.period) * rShort.period;
+  if (Math.abs(alignDiff(near, lock.anchor, lock.period)) > 0.08) lock.jumpMiss++; else lock.jumpMiss = 0;
+  return lock.jumpMiss >= 2;
+}
+const alignDiff = (a, b, p) => { let d = ((a - b) % p + p) % p; if (d > p / 2) d -= p; return d; };   // a 相对 b 的相位差，折到 ±p/2
+// 锁定管理：连续 3 次估计一致才锁定；锁定后平滑跟随，连续 3 次明显偏离就解锁重来
+class BeatLock {
+  constructor() { this.locked = false; this.hist = []; this.miss = 0; this.jumpMiss = 0; this.anchor = 0; this.period = 0.5; this.need = 3; }
+  unlock() { this.locked = false; this.hist = []; this.miss = 0; this.jumpMiss = 0; this.need = 2; }      // 重新锁定时已有可信的速度，只需 2 次一致
+  update(r, nowSec, minRatio = 1.5) {
+    if (!r || r.ratio < minRatio) return this.locked;
+    const near = r.anchor + Math.round((nowSec - r.anchor) / r.period) * r.period;      // 离“现在”最近的拍点
+    if (!this.locked) {
+      this.hist.push({ a: near, p: r.period }); if (this.hist.length > this.need) this.hist.shift();
+      if (this.hist.length >= this.need) {
+        const h = this.hist, last = h[h.length - 1], p = last.p;
+        const okPhase = h.every(o => Math.abs(alignDiff(o.a, last.a, p)) < 0.035);
+        const okTempo = h.every(o => Math.abs(o.p - p) / p < 0.01);
+        if (okPhase && okTempo) { this.locked = true; this.anchor = last.a; this.period = p; this.miss = 0; this.jumpMiss = 0; }
+      }
+    } else {
+      const d = alignDiff(near, this.anchor, this.period);
+      if (Math.abs(d) < 0.05 && Math.abs(r.period - this.period) / this.period < 0.02) {
+        this.anchor += 0.35 * d; this.period = this.period * 0.7 + r.period * 0.3; this.miss = 0;
+      } else if (++this.miss >= 3) { this.unlock(); }
+    }
+    if (this.locked) this.anchor += Math.round((nowSec - this.anchor) / this.period) * this.period;   // 把锚点移到“现在”附近，避免长期累计误差
+    return this.locked;
+  }
+}
+// ==BEAT-CORE-END==// ---------- 音乐 / 节拍 ----------
+const refVideo = $('refVideo');
+const live = { on: false, stream: null, ac: null, proc: null, lb: null, lock: null, timer: 0, busy: false, init: false, mul: 1, liveOff: 0, active: false, lastLoud: 0, ratio: 0, t0: 0 };
+let beat = { anchor: 0, period: 60 / 110 }, haveVideo = false, useMetronome = true;
+let lat = 0.12, state = 'idle', countdownEnd = 0, lastShownT = -1, lastClickIdx = -1e9, lastCT = 0, lastCTperf = 0;
+const clockMetro = { t0: 0, startAt: 0 };
+const startAtSec = () => Math.max(0, parseFloat($('startAt').value) || 0);
+const PERFECT = 0.09, GOOD = 0.17;
+
+let actx = null;
+function ensureAudio() { if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)(); if (actx.state === 'suspended') actx.resume(); return actx; }
+function playClick(accent) {
+  try {
+    const a = ensureAudio(), t = a.currentTime, o = a.createOscillator(), g = a.createGain();
+    o.frequency.value = accent ? 1500 : 1000;
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(accent ? 0.5 : 0.35, t + 0.002); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.05);
+    o.connect(g); g.connect(a.destination); o.start(t); o.stop(t + 0.06);
+  } catch (e) { /* 忽略 */ }
+}
+function flashDot() { const d = $('beatDot'); d.classList.add('on'); setTimeout(() => d.classList.remove('on'), 80); }
+
+// 当前播放时间（秒）。有视频时以视频为准（音乐和节拍用同一个钟），没有视频就用节拍器自己的钟。
+function videoTime(now) {
+  if (live.on) return now / 1000;
+  if (useMetronome) return clockMetro.startAt + (now - clockMetro.t0) / 1000;
+  const ct = refVideo.currentTime;
+  if (ct !== lastCT) { lastCT = ct; lastCTperf = now; }
+  return refVideo.paused ? ct : ct + Math.min(0.1, (now - lastCTperf) / 1000);
+}
+
+function setBpmUI() {
+  $('bpmInput').value = (60 / beat.period).toFixed(1);
+  const off = ((beat.anchor % beat.period) + beat.period) % beat.period;
+  $('offText').textContent = live.on ? live.liveOff : Math.round(off * 1000);
+}
+function changeBpm(bpm) {
+  bpm = Math.min(300, Math.max(40, bpm));
+  const t0 = beat.anchor + Math.round((startAtSec() - beat.anchor) / beat.period) * beat.period;   // 以起点附近的拍点为轴
+  beat.period = 60 / bpm; beat.anchor = t0; setBpmUI();
+}
+$('bpmInput').addEventListener('change', () => live.on ? setBpmUI() : changeBpm(parseFloat($('bpmInput').value) || 110));
+$('halfBtn').addEventListener('click', () => live.on ? setMul(live.mul * 2) : changeBpm(60 / beat.period / 2));
+$('dblBtn').addEventListener('click', () => live.on ? setMul(live.mul / 2) : changeBpm(60 / beat.period * 2));
+$('offMinus').addEventListener('click', () => { if (live.on) { live.liveOff -= 10; applyLock(); } else { beat.anchor -= 0.01; setBpmUI(); } });
+$('offPlus').addEventListener('click', () => { if (live.on) { live.liveOff += 10; applyLock(); } else { beat.anchor += 0.01; setBpmUI(); } });
+$('latRange').addEventListener('input', () => { lat = parseInt($('latRange').value, 10) / 1000; $('latText').textContent = $('latRange').value; });
+
+// 选择视频/音乐文件 → 本地解码 → 自动检测节拍
+$('pickBtn').addEventListener('click', () => $('fileInput').click());
+$('fileInput').addEventListener('change', async e => {
+  const f = e.target.files[0]; if (!f) return;
+  if (live.on) stopLive();
+  const st = $('musicStatus');
+  stopPreview();
+  try {
+    st.textContent = '读取文件…';
+    if (refVideo.src) URL.revokeObjectURL(refVideo.src);
+    refVideo.src = URL.createObjectURL(f);
+    await new Promise((res, rej) => { refVideo.onloadedmetadata = res; refVideo.onerror = () => rej(new Error('浏览器无法播放这个文件，请换成 mp4（H.264/AAC）或 mp3')); });
+    $('refPanel').classList.remove('hidden');
+    haveVideo = true; useMetronome = false;
+    await analyseAudio(f);
+  } catch (err) {
+    console.error(err);
+    st.textContent = '⚠ ' + (err && err.message ? err.message : err) + '（仍可手动输入 BPM，并用“试听/校准”对齐）';
+  }
+  e.target.value = '';
+});
+async function analyseAudio(f) {
+  const st = $('musicStatus');
+  if (f.size > 600e6) { st.textContent = '文件超过 600 MB，无法自动分析节拍；请手动输入 BPM 后用“试听/校准”对齐。'; return; }
+  st.textContent = '正在解码音频…';
+  const buf = await f.arrayBuffer();
+  const Off = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+  const ab = await new Off(1, 1, 44100).decodeAudioData(buf);
+  const ch0 = ab.getChannelData(0), ch1 = ab.numberOfChannels > 1 ? ab.getChannelData(1) : ch0;
+  const fct = Math.max(1, Math.round(ab.sampleRate / 11025)), sr = ab.sampleRate / fct, m = Math.floor(ab.length / fct), x = new Float32Array(m);
+  for (let i = 0; i < m; i++) { let sm = 0; for (let j = 0; j < fct; j++) sm += ch0[i * fct + j] + ch1[i * fct + j]; x[i] = sm / (2 * fct); }
+  const env = await onsetEnvelope(x, sr, p => { st.textContent = '正在分析音乐节拍… ' + Math.round(p * 100) + '%'; });
+  const r = estimateBeats(env, ONSET_HOP / sr, ONSET_N / 2 / sr);
+  if (!r) { st.textContent = '音频太短或没有明显节拍，请手动输入 BPM。'; return; }
+  beat.period = r.period; beat.anchor = r.first; setBpmUI();
+  st.textContent = '已检测：约 ' + r.bpm.toFixed(1) + ' BPM。建议先点“试听/校准节拍”确认；速度不对就用 ÷2 / ×2。';
+}
+
+// ---------- 标签页音频（实时听音乐、实时跟踪节拍） ----------
+function setMul(m) { live.mul = Math.min(4, Math.max(0.25, m)); applyLock(); }
+function applyLock() {
+  const L = live.lock; if (!L || !L.locked) { setBpmUI(); return; }
+  const base = L.period * live.mul, A = L.anchor + live.liveOff / 1000;
+  if (!live.init) { beat.anchor = A; live.init = true; }
+  else beat.anchor = A - Math.round((A - beat.anchor) / base) * base;      // 保持同一条“拍点格子”，避免判定序号跳变
+  beat.period = base; setBpmUI();
+}
+async function startLive() {
+  const st = $('musicStatus');
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) { st.textContent = '⚠ 这个浏览器不支持标签页音频捕获，请用桌面版 Chrome 或 Edge。'; return; }
+  if (live.on) stopLive();
+  stopPreview();
+  let stream;
+  try { stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true, systemAudio: 'exclude', selfBrowserSurface: 'exclude' }); }
+  catch (e) { st.textContent = '⚠ 没有共享（' + (e && e.name === 'NotAllowedError' ? '已取消或被拒绝' : (e && e.message) || e) + '）。'; return; }
+  if (!stream.getAudioTracks().length) {
+    stream.getTracks().forEach(t => t.stop());
+    st.textContent = '⚠ 共享里没有声音：请在弹窗选“Chrome 标签页”，选中 YouTube 那一页，并勾选左下角“同时分享标签页音频”。'; return;
+  }
+  stream.getVideoTracks().forEach(t => { try { t.applyConstraints({ frameRate: 1 }); } catch (e) { /* 忽略 */ } });   // 不需要画面，降到最低
+  const ac = new (window.AudioContext || window.webkitAudioContext)();
+  const fct = Math.max(1, Math.round(ac.sampleRate / 12000)), sr = ac.sampleRate / fct;
+  live.lb = new LiveBeat(sr, 16); live.lock = new BeatLock(); live.init = false; live.mul = 1; live.active = false; live.ratio = 0;
+  const src = ac.createMediaStreamSource(new MediaStream(stream.getAudioTracks()));
+  const proc = ac.createScriptProcessor(4096, 1, 1), mute = ac.createGain(); mute.gain.value = 0;
+  proc.onaudioprocess = ev => {
+    const a = ev.inputBuffer.getChannelData(0), b = ev.inputBuffer.numberOfChannels > 1 ? ev.inputBuffer.getChannelData(1) : a;
+    const m = Math.floor(a.length / fct), out = new Float32Array(m); let e2 = 0;
+    for (let i = 0; i < m; i++) { let s = 0; for (let j = 0; j < fct; j++) s += a[i * fct + j] + b[i * fct + j]; out[i] = s / (2 * fct); e2 += out[i] * out[i]; }
+    const now = performance.now();
+    if (Math.sqrt(e2 / Math.max(1, m)) > 0.002) live.lastLoud = now;
+    live.lb.push(out, now);
+  };
+  src.connect(proc); proc.connect(mute); mute.connect(ac.destination);
+  live.stream = stream; live.ac = ac; live.proc = proc; live.on = true; live.lastLoud = performance.now(); live.liveOff = 0;
+  stream.getAudioTracks()[0].addEventListener('ended', () => { if (live.stream === stream) { stopLive(); $('musicStatus').textContent = '共享已停止。需要的话请重新点“共享标签页音频”。'; } });
+  $('liveHint').classList.remove('hidden'); $('tabBtn').textContent = '🖥 已连接（点击重新共享）';
+  st.textContent = '正在听音乐…请确保 YouTube 正在播放（约 9 秒后锁定节拍）';
+  live.timer = setInterval(liveTick, 1500);
+  setBpmUI(); requestAnimationFrame(liveLoop);
+}
+function stopLive() {
+  clearInterval(live.timer);
+  try { live.stream && live.stream.getTracks().forEach(t => t.stop()); } catch (e) { /* 忽略 */ }
+  try { live.proc && live.proc.disconnect(); live.ac && live.ac.close(); } catch (e) { /* 忽略 */ }
+  live.on = false; live.stream = null; live.active = false;
+  $('liveHint').classList.add('hidden'); $('tabBtn').textContent = '🖥 共享标签页音频（YouTube）';
+}
+async function liveTick() {
+  if (live.busy || !live.on) return;
+  live.busy = true;
+  try {
+    const L = live.lock, nowMs = performance.now(), nowSec = nowMs / 1000;
+    if (L.locked && nowMs - live.lastLoud > 1000) { L.unlock(); live.lb.reset(); }          // 音乐停了（暂停/静音）
+    const hint = L.locked ? 60 / L.period : null;
+    const r = await live.lb.analyse(hint);
+    if (r) live.ratio = r.ratio;
+    L.update(r, nowSec);
+    if (L.locked) {
+      const rs = await live.lb.analyse(60 / L.period, 4);
+      if (jumpCheck(L, rs, nowSec)) { L.unlock(); live.lb.keepLast(5); }                      // 视频被拖动/暂停后恢复：重新锁定
+    }
+    live.active = L.locked && nowMs - live.lastLoud <= 1000;
+    if (L.locked) applyLock();
+    const st = $('musicStatus');
+    if (L.locked) st.textContent = '✅ 已锁定节拍：' + (60 / beat.period).toFixed(1) + ' BPM（清晰度 ' + live.ratio.toFixed(1) + '）' + (live.mul !== 1 ? ' · 已×' + (1 / live.mul) : '');
+    else if (nowMs - live.lastLoud > 1000) st.textContent = '⏸ 听不到声音：请确认 YouTube 正在播放，且共享时勾选了“分享标签页音频”。';
+    else st.textContent = '🎧 正在听音乐，寻找节拍…（已听 ' + Math.round(live.lb.seconds()) + ' 秒' + (live.ratio ? '，清晰度 ' + live.ratio.toFixed(1) : '') + '）';
+  } catch (e) { console.error(e); }
+  live.busy = false;
+}
+function liveLoop(now) {
+  if (!live.on) return;
+  requestAnimationFrame(liveLoop);
+  if (state !== 'idle' || !live.active) return;
+  const idx = Math.floor((now / 1000 - beat.anchor) / beat.period);
+  if (idx > lastClickIdx) { lastClickIdx = idx; if ($('clickChk').checked) playClick(idx % 4 === 0); flashDot(); }
+}
+$('tabBtn').addEventListener('click', startLive);
+
+// 试听/校准
+let previewing = false;
+async function togglePreview() {
+  if (live.on) { $('musicStatus').textContent = '标签页模式不需要试听：勾选“节拍音”即可听到跟着音乐的“嗒”声。'; return; }
+  if (state !== 'idle') return;
+  if (previewing) { stopPreview(); return; }
+  previewing = true; $('previewBtn').textContent = '■ 停止试听'; $('previewHint').classList.remove('hidden');
+  ensureAudio();
+  if (!useMetronome) { refVideo.currentTime = startAtSec(); try { await refVideo.play(); } catch (e) { /* 忽略 */ } }
+  else { clockMetro.t0 = performance.now(); clockMetro.startAt = startAtSec(); }
+  lastClickIdx = Math.floor((videoTime(performance.now()) - beat.anchor) / beat.period);
+  requestAnimationFrame(previewLoop);
+}
+function stopPreview() {
+  if (!previewing) return;
+  previewing = false; refVideo.pause();
+  $('previewBtn').textContent = '▶ 试听/校准节拍'; $('previewHint').classList.add('hidden');
+}
+function previewLoop(now) {
+  if (!previewing) return;
+  requestAnimationFrame(previewLoop);
+  const idx = Math.floor((videoTime(now) - beat.anchor) / beat.period);
+  if (idx > lastClickIdx) { lastClickIdx = idx; playClick(idx % 4 === 0); flashDot(); }
+}
+$('previewBtn').addEventListener('click', togglePreview);
+window.addEventListener('keydown', e => {
+  if (!previewing) return;
+  if (e.code === 'Space') { e.preventDefault(); beat.anchor = videoTime(performance.now()) - 0.05; setBpmUI(); lastClickIdx = Math.floor((videoTime(performance.now()) - beat.anchor) / beat.period); }
+  else if (e.code === 'ArrowLeft') { e.preventDefault(); beat.anchor -= 0.01; setBpmUI(); }
+  else if (e.code === 'ArrowRight') { e.preventDefault(); beat.anchor += 0.01; setBpmUI(); }
+});
+setBpmUI();
+
+// ---------- 跟拍判定 ----------
+// 在玩家的“动作速度曲线”上找“急停”：先快速运动，然后速度骤降（降到峰值的 35% 以下）（击掌、踩地、定格、转向）。
+// 舞者“踩点”的瞬间通常就是这种停顿，而不是速度最快的时刻。
+function updatePeaks(P, t, S) {
+  const prevV = P.pv, prevT = P.spT;
+  P.sp = P.sp * 0.5 + S * 0.5;
+  // 噪声底：识别抖动本身会产生一个基础“速度”，每个人、每台摄像头都不同 → 自动学习（快速下探、缓慢上浮）
+  P.fl = P.fl === null ? P.sp : (P.sp < P.fl ? P.sp : P.fl + 0.01 * (P.sp - P.fl));
+  const v = Math.max(0, P.sp - P.fl);                                       // 扣掉噪声底之后的“真实动作速度”
+  P.spMax = Math.max(v, P.spMax * 0.995);
+  const th = Math.max(0.7, 0.5 * P.spMax);
+  if (v > th) { P.armed = true; P.pm = Math.max(P.pm, v); }
+  else if (P.armed) {
+    const level = Math.max(0.35, 0.35 * P.pm);
+    if (v < level && prevT !== null) {
+      const frac = prevV > v ? (prevV - level) / (prevV - v) : 1;
+      const tp = prevT + Math.max(0, Math.min(1, frac)) * (t - prevT);        // 速度穿过阈值的时刻（线性插值）
+      if (tp - P.lastPeakT > 0.12 && P.motionEMA > ON) {                       // 必须真的在跳（排除抖动）
+        P.peaks.push({ t: tp, v: P.pm, used: false }); P.lastPeakT = tp;
+        P.ph.push((((tp - lat - beat.anchor) / beat.period) % 1 + 1) % 1); if (P.ph.length > 12) P.ph.shift();
+      }
+      P.armed = false; P.pm = 0;
+    }
+  }
+  P.spT = t; P.pv = v;
+}
+// 节奏一致性：最近 12 个重音相对拍子的“相位”是否稳定。真正跟拍的人接近 1，乱挥的人只有 0.3 左右。
+function phaseConsistency(P) {
+  const n = P.ph.length; if (n < 6) return 1;
+  const r = k => { let c = 0, s = 0; P.ph.forEach(p => { c += Math.cos(2 * Math.PI * k * p); s += Math.sin(2 * Math.PI * k * p); }); return Math.hypot(c, s) / n; };
+  return Math.max(r(1), r(2));      // r(2)：每拍两下（正拍+反拍）的跳法也算一致
+}
+function applyJudge(P, res) {
+  if (P.hold) return;                                 // 两人靠太近、认人不确定：这一拍不判
+  const now = performance.now();
+  if (res === 'miss') {
+    P.nM++; P.missStreak++;
+    if (P.missStreak >= 2) { if (P.combo >= 3) P.pop = { text: 'MISS', color: '#ff5a5f', t0: now }; P.combo = 0; }   // 连续漏 2 拍才断 combo（允许半速踩点）
+    return;
+  }
+  P.missStreak = 0; P.combo++; P.maxCombo = Math.max(P.maxCombo, P.combo);
+  const mult = 1 + Math.min(P.combo, 50) * 0.02;
+  if (res === 'perfect') { P.nP++; P.score += 100 * mult; } else { P.nG++; P.score += 60 * mult; }
+  P.pop = { text: res === 'perfect' ? 'PERFECT' : 'GOOD', color: res === 'perfect' ? '#ffd166' : '#00f5ff', t0: now };
+  P.burst = P.combo % 5 === 0 ? 26 : (res === 'perfect' ? 12 : 7);
+}
+function judgeBeats(P, vt) {
+  if (!P.seen || (live.on && !live.active)) { P.nextBeat = null; return; }      // 标签页模式下，没听到节拍就不判定                       // 不在画面里的人不判定
+  if (P.nextBeat === null) { P.nextBeat = Math.ceil((vt - lat - beat.anchor) / beat.period); return; }
+  for (let guard = 0; guard < 64; guard++) {
+    const bt = beat.anchor + P.nextBeat * beat.period;
+    const win = Math.min(0.3, beat.period * 0.5);
+    if (vt < bt + lat + win + 0.08) break;                           // 这一拍的判定窗口还没结束
+    // 同一拍内只认“最强的重音”（强度 ≥ 最强者 70% 的里面，取离拍点最近的）——防止乱挥手刷分
+    let strongest = 0;
+    P.peaks.forEach(pk => { if (!pk.used && Math.abs(pk.t - lat - bt) <= win) strongest = Math.max(strongest, pk.v); });
+    let bi = -1, bd = 9;
+    P.peaks.forEach((pk, i) => { if (pk.used || pk.v < 0.7 * strongest) return; const d = Math.abs(pk.t - lat - bt); if (d <= win && d < bd) { bd = d; bi = i; } });
+    let res = 'miss';
+    if (bi >= 0 && bd <= GOOD && phaseConsistency(P) >= 0.55) { P.peaks[bi].used = true; res = bd <= PERFECT ? 'perfect' : 'good'; }
+    applyJudge(P, res); P.nextBeat++;
+  }
+  P.peaks = P.peaks.filter(pk => pk.t > vt - 2);
+}
+function beginPlay(now) {
+  state = 'playing'; lastShownT = -1;
+  players.forEach(P => { P.score = 0; P.shown = 0; P.combo = 0; P.maxCombo = 0; P.nP = P.nG = P.nM = 0; P.missStreak = 0; P.peaks = []; P.h = []; P.ph = []; P.armed = false; P.pm = 0; P.spT = null; P.pv = 0; P.fl = null; P.sp = 0; P.spMax = 0; P.nextBeat = null; P.pop = null; });
+  if (live.on) { live.t0 = now / 1000; lastClickIdx = Math.floor((now / 1000 - beat.anchor) / beat.period); return; }
+  if (useMetronome) { clockMetro.t0 = now; clockMetro.startAt = startAtSec(); }
+  else { refVideo.currentTime = startAtSec(); lastCT = refVideo.currentTime; lastCTperf = now; refVideo.play().catch(e => setStep('s4', 'bad', '视频无法播放：' + e.message)); }
+  lastClickIdx = Math.floor((startAtSec() - beat.anchor) / beat.period);
+}
+
+function applyDetections(res, tDet) {
+    grabFrame(video);
+    const dets = (res && res.landmarks ? res.landmarks : []).map(lm => describe(lm));
+    if (dets.length && !personSeenOnce) { personSeenOnce = true; setStep('s4', 'ok', '已识别到人体，开始跳吧！'); }
+    const map = assignDetections(dets, tDet);
+    players.forEach((P, pi) => {
+      if (map.has(pi)) {
+        const d = dets[map.get(pi)];
+        P.lm = d.lm; P.c = d.c; P.seen = true; P.lastSeen = tDet;
+        if (d.ok) P.size = P.size ? P.size * 0.9 + d.size * 0.1 : d.size;
+        const a = analyse(d.lm, tDet, P);
+        if (state === 'playing' && P.lastS !== null) updatePeaks(P, videoTime(tDet), P.lastS);
+        if (a) {
+          P.motionEMA = P.motionEMA * 0.75 + a.total * 0.25;
+          if (!P.isMoving && P.motionEMA > ON) P.isMoving = true;               // 迟滞，避免抖动误判
+          else if (P.isMoving && P.motionEMA < OFF) P.isMoving = false;
+          if (P.isMoving) { P.upperSum += a.up; P.lowerSum += a.lo; }
+        } else if (P.partial) { P.motionEMA *= 0.9; if (P.motionEMA < OFF) P.isMoving = false; }
+      } else {
+        if (tDet - P.lastSeen > 400) { P.seen = false; P.lm = null; P.buf = []; P.motionEMA *= 0.8; P.isMoving = false; }   // 漏检 0.4 秒内不清零
+      }
+    });
+}
+
+
+
+// ---------- 追踪提示效果（可在“显示效果”下拉里多选） ----------
+// 原则：不挡住本人；每帧很省算力——带模糊的图只在第一次用到某个颜色时预渲染成精灵图，之后只是缩放贴图。
+const FX_IDS = ['glow', 'floor', 'halo', 'brack', 'orb', 'rip', 'spot', 'skel', 'trail'];
+const FX_DEFAULT = { glow: 1, floor: 1, halo: 0, brack: 0, orb: 0, rip: 0, spot: 0, skel: 0, trail: 0 };
+const FXS = {}; FX_IDS.forEach(k => FXS[k] = document.getElementById(k + 'Chk'));
+(function initFxMenu() {
+  let saved = null; try { saved = JSON.parse(localStorage.getItem('danceFx') || 'null'); } catch (e) { saved = null; }
+  FX_IDS.forEach(k => { FXS[k].checked = saved && k in saved ? !!saved[k] : !!FX_DEFAULT[k]; FXS[k].addEventListener('change', save); });
+  function save() { const o = {}; FX_IDS.forEach(k => o[k] = FXS[k].checked ? 1 : 0); try { localStorage.setItem('danceFx', JSON.stringify(o)); } catch (e) {} label(); }
+  function label() { const n = FX_IDS.filter(k => FXS[k].checked).length; document.getElementById('fxBtn').textContent = '显示效果（' + n + '）▾'; }
+  const list = document.getElementById('fxList');
+  document.getElementById('fxBtn').addEventListener('click', e => { e.stopPropagation(); list.classList.toggle('hidden'); });
+  document.addEventListener('click', e => { if (!list.contains(e.target)) list.classList.add('hidden'); });
+  document.getElementById('fxAll').addEventListener('click', () => { FX_IDS.forEach(k => FXS[k].checked = true); save(); });
+  document.getElementById('fxNone').addEventListener('click', () => { FX_IDS.forEach(k => FXS[k].checked = false); save(); });
+  document.getElementById('fxDef').addEventListener('click', () => { FX_IDS.forEach(k => FXS[k].checked = !!FX_DEFAULT[k]); save(); });
+  label();
+})();
+
+const FX_CACHE = {};
+function fxSprite(color, kind) {
+  const key = color + kind; if (FX_CACHE[key]) return FX_CACHE[key];
+  const dims = { body: [200, 400], floor: [200, 50], halo: [160, 34], orb: [64, 64] }[kind], W = dims[0], H = dims[1], pad = 56;
+  const cv = document.createElement('canvas'); cv.width = W + pad * 2; cv.height = H + pad * 2;
+  const c = cv.getContext('2d'); c.strokeStyle = color; c.fillStyle = color; c.shadowColor = color; c.lineCap = 'round';
+  const mx = cv.width / 2, my = cv.height / 2;
+  const el = (rx, ry) => { c.beginPath(); c.ellipse(mx, my, rx, ry, 0, 0, Math.PI * 2); };
+  if (kind === 'orb') {
+    const g = c.createRadialGradient(mx, my, 0, mx, my, W / 2 + pad * 0.7);
+    g.addColorStop(0, '#ffffff'); g.addColorStop(0.18, color); g.addColorStop(0.5, color + '66'); g.addColorStop(1, color + '00');
+    c.fillStyle = g; c.fillRect(0, 0, cv.width, cv.height);
+  } else {
+    c.globalAlpha = 0.35; c.lineWidth = kind === 'body' ? 22 : 14; c.shadowBlur = 44; el(W / 2, H / 2); c.stroke();
+    c.globalAlpha = 0.95; c.lineWidth = kind === 'body' ? 6 : 4; c.shadowBlur = 26; el(W / 2, H / 2); c.stroke();
+    if (kind === 'floor') { c.globalAlpha = 0.18; c.shadowBlur = 0; el(W / 2, H / 2); c.fill(); }
+  }
+  return FX_CACHE[key] = { cv, W, H, pad };
+}
+function fxPut(c, S, x, y, rw, rh, alpha) {
+  const sx = (rw * 2) / S.W, sy = (rh * 2) / S.H, dw = (S.W + S.pad * 2) * sx, dh = (S.H + S.pad * 2) * sy;
+  c.globalAlpha = alpha; c.drawImage(S.cv, x - dw / 2, y - dh / 2, dw, dh);
+}
+function fxBox(P, w, h) {
+  const lm = P.lm; let x0 = 9, y0 = 9, x1 = -9, y1 = -9, n = 0;
+  for (let i = 0; i < lm.length; i++) {
+    if ((lm[i].visibility === undefined ? 1 : lm[i].visibility) < 0.35) continue;
+    x0 = Math.min(x0, lm[i].x); x1 = Math.max(x1, lm[i].x); y0 = Math.min(y0, lm[i].y); y1 = Math.max(y1, lm[i].y); n++;
+  }
+  if (n < 4) return null;
+  const bw = (x1 - x0) * w, bh = (y1 - y0) * h;
+  return { x0: x0 * w, x1: x1 * w, y0: y0 * h, y1: y1 * h, bw, bh, cx: (x0 + x1) / 2 * w, cy: (y0 + y1) / 2 * h,
+           rx: Math.max(bw * 0.62, h * 0.06), ry: Math.max(bh * 0.58, h * 0.1) };
+}
+function drawFx(c, P, w, h, now) {
+  const B = fxBox(P, w, h); if (!B) return;
+  if (!P._fxSeen) { P._fxSeen = true; P._fxT0 = now; }
+  const act = P.isMoving ? 1 : 0.55, pulse = 0.85 + 0.15 * Math.sin(now / 160 + P.id), lm = P.lm;
+  const sw = Math.max(10, Math.hypot((lm[11].x - lm[12].x) * w, (lm[11].y - lm[12].y) * h));
+  c.save(); c.globalCompositeOperation = 'lighter';
+  if (FXS.floor.checked) fxPut(c, fxSprite(P.color, 'floor'), B.cx, B.y1 + B.ry * 0.04, B.rx * 0.95, Math.max(6, B.ry * 0.12), 0.8 * act * pulse);
+  if (FXS.glow.checked) fxPut(c, fxSprite(P.color, 'body'), B.cx, B.cy, B.rx, B.ry, 0.95 * act * pulse);
+  if (FXS.halo.checked) {                                                        // 头顶光环：像天使环一样浮在头上，轻轻上下浮动
+    const hy = lm[0].y * h - sw * 0.95 + Math.sin(now / 260 + P.id) * sw * 0.07;
+    fxPut(c, fxSprite(P.color, 'halo'), lm[0].x * w, hy, sw * 0.55, sw * 0.13, 0.95 * Math.max(0.6, act));
+  }
+  if (FXS.orb.checked) {                                                         // 手脚光球：手腕、脚踝各一个发光球，动得越大越亮
+    [15, 16, 27, 28].forEach(i => {
+      if ((lm[i].visibility === undefined ? 1 : lm[i].visibility) < 0.4) return;
+      fxPut(c, fxSprite(P.color, 'orb'), lm[i].x * w, lm[i].y * h, sw * (P.isMoving ? 0.3 : 0.2), sw * (P.isMoving ? 0.3 : 0.2), 0.9 * pulse);
+    });
+  }
+  c.restore();
+  if (FXS.brack.checked) {                                                       // 四角追踪框：像相机对焦框，刚识别到时“咔”地锁定
+    const lock = Math.max(0, 1 - (now - P._fxT0) / 350), e = 1 + 0.25 * lock, pad = Math.max(10, sw * 0.18);
+    const cx = B.cx, cy = B.cy, hw = (B.bw / 2 + pad) * e, hh = (B.bh / 2 + pad) * e, L = Math.min(hw, hh) * 0.28;
+    c.save(); c.strokeStyle = P.color; c.lineWidth = Math.max(3, h / 200); c.lineCap = 'round'; c.globalAlpha = 0.95;
+    [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([sx, sy]) => {
+      const x = cx + sx * hw, y = cy + sy * hh; c.beginPath(); c.moveTo(x, y - sy * L); c.lineTo(x, y); c.lineTo(x - sx * L, y); c.stroke();
+    });
+    c.restore();
+  }
+  if (FXS.rip.checked) {                                                         // 脚下涟漪：人在动时，从脚下一圈圈扩散
+    P._rip = P._rip || [];
+    if (P.isMoving && (!P._ripT || now - P._ripT > 380)) { P._ripT = now; P._rip.push(now); if (P._rip.length > 5) P._rip.shift(); }
+    c.save(); c.strokeStyle = P.color; c.lineWidth = Math.max(2, h / 300);
+    P._rip = P._rip.filter(t => now - t < 1100);
+    P._rip.forEach(t => { const k = (now - t) / 1100; c.globalAlpha = 0.7 * (1 - k); c.beginPath(); c.ellipse(B.cx, B.y1, B.rx * (0.5 + 1.1 * k), B.ry * 0.14 * (0.5 + 1.1 * k), 0, 0, Math.PI * 2); c.stroke(); });
+    c.restore();
+  }
+}
+// 聚光灯：把画面压暗，只在每个被追踪的人身上留一块明亮区域（用很小的遮罩图，几乎不耗时）
+const SPOT = { cv: document.createElement('canvas') };
+SPOT.cv.width = 128; SPOT.cv.height = 72; SPOT.cx = SPOT.cv.getContext('2d');
+function drawSpot(c, w, h) {
+  const m = SPOT.cx, mw = SPOT.cv.width, mh = SPOT.cv.height;
+  m.globalCompositeOperation = 'source-over'; m.clearRect(0, 0, mw, mh); m.fillStyle = 'rgba(0,0,12,0.6)'; m.fillRect(0, 0, mw, mh);
+  m.globalCompositeOperation = 'destination-out';
+  players.forEach(P => {
+    if (!P.seen || !P.lm) return; const B = fxBox(P, mw, mh); if (!B) return;
+    const r = Math.max(B.rx, B.ry) * 1.35, g = m.createRadialGradient(B.cx, B.cy, r * 0.25, B.cx, B.cy, r);
+    g.addColorStop(0, 'rgba(0,0,0,1)'); g.addColorStop(1, 'rgba(0,0,0,0)'); m.fillStyle = g;
+    m.save(); m.translate(B.cx, B.cy); m.scale(0.8, 1); m.translate(-B.cx, -B.cy); m.fillRect(B.cx - r * 1.3, B.cy - r, r * 2.6, r * 2); m.restore();
+  });
+  c.drawImage(SPOT.cv, 0, 0, w, h);
+}
+
+// ---------- 主循环 ----------
+function onFrame(now) {
+  if (!running) return;
+  requestAnimationFrame(onFrame);
+  const vw = video.videoWidth || canvas.width, vh = video.videoHeight || canvas.height;
+  if (canvas.width !== vw || canvas.height !== vh) { canvas.width = vw; canvas.height = vh; }
+  const w = canvas.width, h = canvas.height;
+  const dt = Math.min(0.2, Math.max(0.001, (now - lastT) / 1000)); lastT = now;
+  if (state === 'countdown' && now >= countdownEnd) beginPlay(now);
+  const vt = videoTime(now);
+
+  // —— 识别：只在摄像头出新画面时跑一次 ——
+  if (!scanBusy && video.currentTime !== lastVideoTime && landmarker && video.readyState >= 2) {
+    lastVideoTime = video.currentTime;
+    const dtv = lastDetT ? Math.min(0.2, Math.max(0.016, (now - lastDetT) / 1000)) : 0.033;
+    lastDetT = now;
+    const scanMode = $('detSel').value === 'scan' && !!imgLm;
+    WIN = scanMode ? 1000 : 600; MINS = scanMode ? 4 : 5;
+    if (scanMode) {
+      scanBusy = true; const s0 = performance.now();
+      scanDetect().then(lms => applyDetections({ landmarks: lms }, (s0 + performance.now()) / 2))
+        .catch(e => setStep('s4', 'bad', '识别出错：' + e.message)).finally(() => { scanBusy = false; });
+    } else {
+      let res = null;
+      try { res = landmarker.detectForVideo(video, now); }
+      catch (e) { setStep('s4', 'bad', '识别出错：' + e.message); }
+      applyDetections(res, now);
+    }
+  }
+
+  // —— 绘制画面（镜像） ——
+  ctx.save(); ctx.translate(w, 0); ctx.scale(-1, 1);
+  ctx.drawImage(video, 0, 0, w, h);
+  ctx.fillStyle = 'rgba(0,0,20,.25)'; ctx.fillRect(0, 0, w, h);
+  if (FXS.spot.checked) drawSpot(ctx, w, h);
+  const du = new DrawingUtils(ctx);
+  players.forEach(P => {
+    if (!P.seen || !P.lm) { P._fxSeen = false; return; }
+    drawFx(ctx, P, w, h, now);
+    if ($('skelChk').checked) {
+      du.drawConnectors(P.lm, PoseLandmarker.POSE_CONNECTIONS, { color: P.color, lineWidth: Math.max(3, w / 260) });
+      du.drawLandmarks(P.lm, { color: '#ffffff', fillColor: P.color, radius: Math.max(2, w / 420) });
+    }
+    [15, 16, 27, 28].forEach(i => {
+      const t = P.trails[i]; t.push({ x: P.lm[i].x * w, y: P.lm[i].y * h }); if (t.length > 12) t.shift();
+      if ($('trailChk').checked) {
+        ctx.strokeStyle = P.color; ctx.globalAlpha = 0.55; ctx.lineWidth = 6; ctx.lineCap = 'round';
+        ctx.beginPath(); t.forEach((p, k) => k ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)); ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
+    });
+  });
+  ctx.restore();
+  drawTrackNotice(ctx, w, h, now);
+
+  // —— 跟拍判定（只在正式开始后） ——
+  if (state === 'playing') {
+    players.forEach(P => judgeBeats(P, vt));
+    const idx = Math.floor((vt - beat.anchor) / beat.period);
+    if (idx > lastClickIdx) { lastClickIdx = idx; if (useMetronome || $('clickChk').checked) playClick(idx % 4 === 0); }
+    const t0 = live.on ? live.t0 : startAtSec();
+    if (duration > 0 && vt >= t0 + duration) { finish(); return; }
+    if (!useMetronome && !live.on && refVideo.ended) { finish(); return; }
+    const shownT = duration > 0 ? Math.max(0, Math.ceil(t0 + duration - vt)) : Math.max(0, Math.floor(vt - t0));
+    if (shownT !== lastShownT) { lastShownT = shownT; $('timeText').textContent = fmtTime(shownT); }
+  }
+  players.forEach(P => { P.shown += (P.score - P.shown) * Math.min(1, dt * 8); });
+
+  // —— 头顶分数圆圈（画在镜像之外，文字才不会反） ——
+  players.forEach(P => {
+    if (!P.seen || !P.lm) return;
+    const lm = P.lm, nose = lm[0];
+    const shoulderPx = Math.hypot((lm[11].x - lm[12].x) * w, (lm[11].y - lm[12].y) * h);
+    const r = Math.max(28, Math.min(64, shoulderPx * 0.3));
+    const x = Math.min(w - r - 4, Math.max(r + 4, (1 - nose.x) * w));
+    const y = Math.max(r + 6, nose.y * h - r * 1.9);
+    const pulse = P.isMoving ? 1 + 0.06 * Math.sin(performance.now() / 90) : 1;
+    ctx.save();
+    ctx.shadowColor = P.color; ctx.shadowBlur = P.isMoving ? 26 : 12;
+    ctx.beginPath(); ctx.arc(x, y, r * pulse, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(5,5,20,.82)'; ctx.fill();
+    ctx.lineWidth = 5; ctx.strokeStyle = P.color; ctx.stroke();
+    ctx.restore();
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = P.color; ctx.font = '700 ' + Math.round(r * 0.34) + 'px Segoe UI, sans-serif';
+    ctx.fillText('P' + P.id, x, y - r * 0.46);
+    const txt = fmt(P.shown);
+    let fs = Math.round(r * 0.78);
+    ctx.font = '900 ' + fs + 'px Segoe UI, sans-serif';
+    while (ctx.measureText(txt).width > r * 1.65 && fs > 10) { fs -= 2; ctx.font = '900 ' + fs + 'px Segoe UI, sans-serif'; }
+    ctx.fillStyle = '#fff'; ctx.fillText(txt, x, y + r * 0.2);
+    if (P.combo >= 2) {
+      ctx.font = '800 ' + Math.round(r * 0.34) + 'px Segoe UI, sans-serif';
+      ctx.fillStyle = '#ffd166'; ctx.fillText('COMBO x' + P.combo, x, y + r + r * 0.32);
+    }
+    if (P.pop && performance.now() - P.pop.t0 < 800) {
+      const age = (performance.now() - P.pop.t0) / 800;
+      ctx.save(); ctx.globalAlpha = 1 - age; ctx.fillStyle = P.pop.color; ctx.shadowColor = P.pop.color; ctx.shadowBlur = 12;
+      ctx.font = '900 ' + Math.round(r * 0.5) + 'px Segoe UI, sans-serif';
+      ctx.fillText(P.pop.text, x, Math.max(r * 0.5, y - r * 1.35 - age * r * 0.5)); ctx.restore();
+    }
+    if (P.burst) { spawnStars(x, y, r, P.color, P.burst); P.burst = 0; }
+  });
+
+  // —— 星星粒子（combo 时从头顶圆圈爆出） ——
+  stars = stars.filter(st => st.life < st.ttl);
+  stars.forEach(st => {
+    st.life += dt; st.vy += w * 0.45 * dt; st.x += st.vx * dt; st.y += st.vy * dt; st.rot += st.vr * dt;
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, 1 - st.life / st.ttl);
+    ctx.fillStyle = st.color; ctx.shadowColor = st.color; ctx.shadowBlur = 14;
+    drawStar(st.x, st.y, st.size, st.rot);
+    ctx.restore();
+  });
+
+  if (state === 'playing') {
+    const ph = (((vt - beat.anchor) % beat.period) + beat.period) % beat.period / beat.period;
+    const pulse = Math.max(0, 1 - ph * 4);
+    ctx.save(); ctx.translate(w / 2, h - 44);
+    ctx.globalAlpha = 0.35 + 0.65 * pulse; ctx.lineWidth = 6; ctx.strokeStyle = '#00f5ff'; ctx.shadowColor = '#00f5ff'; ctx.shadowBlur = 18 * pulse;
+    ctx.beginPath(); ctx.arc(0, 0, 18 + 14 * pulse, 0, 6.2832); ctx.stroke(); ctx.restore();
+    if (live.on && !live.active) {
+      ctx.save(); ctx.textAlign = 'center'; ctx.fillStyle = '#ffd166'; ctx.shadowColor = '#000'; ctx.shadowBlur = 8; ctx.font = '700 ' + Math.round(h * 0.045) + 'px Segoe UI, sans-serif';
+      ctx.fillText(live.lock.locked ? '⏸ 音乐暂停中…' : '🎧 正在听音乐节拍…请确认 YouTube 在播放', w / 2, h * 0.1); ctx.restore();
+    }
+  } else if (state === 'countdown') {
+    const n = Math.max(1, Math.ceil((countdownEnd - now) / 1000));
+    ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#fff'; ctx.shadowColor = '#00f5ff'; ctx.shadowBlur = 30;
+    ctx.font = '900 ' + Math.round(h * 0.3) + 'px Segoe UI, sans-serif'; ctx.fillText(String(n), w / 2, h / 2);
+    ctx.font = '700 ' + Math.round(h * 0.05) + 'px Segoe UI, sans-serif'; ctx.fillText('准备：让大家全身入镜', w / 2, h / 2 + h * 0.22); ctx.restore();
+  }
+
+  // —— 右侧排名榜（限频刷新） ——
+  boardTimer += dt;
+  if (boardTimer > 0.15) { boardTimer = 0; renderBoard(); }
+  $('countText').textContent = players.filter(p => p.seen).length;
+}
+
+function renderBoard() {
+  const info = $('boardInfo');
+  if (!players.length) { info.textContent = ''; return; }
+  info.textContent = '画面中 ' + players.filter(p => p.seen).length + ' 人 · 共 ' + players.length + ' 位玩家';
+  const sorted = [...players].sort((a, b) => b.score - a.score);
+  $('board').innerHTML = sorted.map((P, i) => {
+    const state = !P.seen ? '<div class="pstate off">离开画面</div>'
+                : P.hold ? '<div class="pstate" style="color:#ff9a3c">⚠ 靠得太近，分不清谁是谁，暂不计分</div>'
+                : P.partial ? '<div class="pstate" style="color:#ff9a3c">⚠ 身体没拍全，不计分</div>'
+                : P.isMoving ? '<div class="pstate on">DANCING</div>' : '<div class="pstate">IDLE · 手脚动作再大一点</div>';
+    const counts = '<div class="pstate" style="color:#9aa">PERFECT ' + P.nP + ' · GOOD ' + P.nG + ' · MISS ' + P.nM + '</div>';
+    const pct = Math.min(100, Math.round(P.motionEMA / 0.4 * 100)), tick = Math.round(ON / 0.4 * 100);
+    const meter = '<div style="position:relative;height:5px;background:#222;border-radius:3px;margin-top:5px;overflow:hidden"><div style="height:100%;width:' + pct + '%;background:' + (P.isMoving ? P.color : '#556') + '"></div><div style="position:absolute;left:' + tick + '%;top:0;width:2px;height:100%;background:#fff9"></div></div>';
+    return '<div class="row' + (i === 0 && P.score > 0 ? ' first' : '') + '" style="border-left-color:' + P.color + '">' +
+      '<div class="rank">' + (i + 1) + '</div>' +
+      '<div><div class="pname" style="color:' + P.color + '">玩家 ' + P.id + '</div>' + state + counts + meter + '</div>' +
+      '<div><div class="pscore">' + fmt(P.shown) + '</div><div class="pcombo">COMBO x' + P.combo + '</div></div></div>';
+  }).join('');
+}
+
+// ---------- 流程 ----------
+async function start() {
+  ['startBtn', 'bigStart', 'camSelect', 'durSelect', 'numSelect', 'sensSelect', 'startAt', 'pickBtn', 'tabBtn'].forEach(id => $(id).disabled = true);
+  resetSteps();
+  $('checks').open = true;
+  $('overlay').classList.remove('hidden'); $('summaryLayer').classList.add('hidden');
+  try {
+    maxPlayers = parseInt($('numSelect').value, 10);
+    K = parseFloat($('sensSelect').value);
+    setStep('s1', 'run', '正在加载…');
+    const libP = loadLibrary();
+    setStep('s2', 'run', '请在浏览器弹窗中点“允许”');
+    let label;
+    try { label = await openCamera(); }
+    catch (e) { setStep('s2', 'bad', camErrorText(e)); throw e; }
+    setStep('s2', 'ok', label || '摄像头已打开');
+
+    try { await libP; setStep('s1', 'ok', 'MediaPipe ' + TV_VER); }
+    catch (e) { setStep('s1', 'bad', '加载失败（需要联网访问 cdn.jsdelivr.net）：' + e.message); throw e; }
+
+    setStep('s3', 'run', '首次需要下载约 6 MB，请稍等…');
+    try { const d = await loadModel(maxPlayers); setStep('s3', 'ok', '就绪（' + d + '，最多 ' + maxPlayers + ' 人）'); }
+    catch (e) { setStep('s3', 'bad', '模型加载失败（需要联网访问 storage.googleapis.com）：' + e.message); throw e; }
+    setStep('s4', 'run', '请让所有人全身进入画面');
+
+    players = []; candidates = []; stars = []; nextId = 1; personSeenOnce = false; lastVideoTime = -1; lastDetT = 0; boardTimer = 0;
+    stopPreview();
+    duration = parseInt($('durSelect').value, 10);
+    lat = parseInt($('latRange').value, 10) / 1000;
+    useMetronome = !haveVideo && !live.on;
+    if (!useMetronome && !live.on) { refVideo.pause(); refVideo.currentTime = startAtSec(); }
+    ensureAudio();
+    $('timeText').textContent = '--:--';
+    $('board').innerHTML = '<div class="empty">等待玩家入镜…</div>';
+
+    $('overlay').classList.add('hidden'); $('tl').classList.remove('hidden');
+    $('stopBtn').classList.remove('hidden'); $('startBtn').classList.add('hidden');
+    state = 'countdown'; countdownEnd = performance.now() + 3000;
+    running = true; lastT = performance.now(); requestAnimationFrame(onFrame);
+    setTimeout(() => { if (running && personSeenOnce) $('checks').open = false; }, 4000);
+  } catch (e) {
+    console.error(e);
+    ['startBtn', 'bigStart', 'camSelect', 'durSelect', 'numSelect', 'sensSelect', 'startAt', 'pickBtn', 'tabBtn'].forEach(id => $(id).disabled = false);
+    stopCamera();
+  }
+}
+
+function accOf(P) { const n = P.nP + P.nG + P.nM; return n ? (P.nP + 0.6 * P.nG) / n : 0; }
+function gradeAcc(P) { const a = accOf(P); return a >= 0.9 ? 'SSS' : a >= 0.8 ? 'S' : a >= 0.65 ? 'A' : a >= 0.45 ? 'B' : 'C'; }
+
+function finish() {
+  if (!running) return;
+  running = false; state = 'idle'; clearInterval(timerId); stopCamera(); refVideo.pause();
+  const secs = Math.max(1, totalSecs);
+  const sorted = [...players].sort((a, b) => b.score - a.score);
+  $('sumTitle').textContent = sorted.length ? (sorted.length > 1 ? '🏆 冠军：玩家 ' + sorted[0].id : '你的成绩') : '没有检测到玩家';
+  $('sumRows').innerHTML = sorted.map((P, i) =>
+    '<div class="srow"><div style="font-size:22px;font-weight:900;color:' + (i === 0 ? '#ffd166' : '#fff') + '">' + (i + 1) + '</div>' +
+    '<div><b style="color:' + P.color + '">玩家 ' + P.id + '</b><div style="font-size:12px;color:#9aa">PERFECT ' + P.nP + ' · GOOD ' + P.nG + ' · MISS ' + P.nM + ' · 命中率 ' + Math.round(accOf(P) * 100) + '% · 最大连击 x' + P.maxCombo + '</div></div>' +
+    '<div style="font-size:22px;font-weight:800">' + fmt(P.score) + '</div>' +
+    '<div class="sgrade">' + gradeAcc(P) + '</div></div>').join('');
+  $('tl').classList.add('hidden'); $('stopBtn').classList.add('hidden'); $('startBtn').classList.remove('hidden');
+  ['startBtn', 'bigStart', 'camSelect', 'durSelect', 'numSelect', 'sensSelect', 'startAt', 'pickBtn', 'tabBtn'].forEach(id => $(id).disabled = false);
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  renderBoard();
+  $('summaryLayer').classList.remove('hidden');
+}
+
+$('startBtn').addEventListener('click', start);
+$('bigStart').addEventListener('click', start);
+$('stopBtn').addEventListener('click', finish);
+$('againBtn').addEventListener('click', () => { $('summaryLayer').classList.add('hidden'); $('overlay').classList.remove('hidden'); resetSteps(); });
+$('refreshCams').addEventListener('click', listCameras);
+if (navigator.mediaDevices && navigator.mediaDevices.enumerateDevices) listCameras();
+</script>
+</body>
+</html>
