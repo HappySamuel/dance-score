@@ -66,7 +66,7 @@
     <button id="startBtn" class="primary">START</button>
     <button id="stopBtn" class="hidden">结束</button>
     <label style="font-size:12px;color:#9ab;white-space:nowrap">识别 <select id="detSel" style="font-size:12px"><option value="scan" selected>精准（不漏人，较慢）</option><option value="fast">流畅（30fps，可能漏人）</option></select></label>
-    <label style="font-size:12px;color:#9ab;white-space:nowrap">音乐 <select id="musSel" style="font-size:12px"><option value="pop" selected>流行电子</option><option value="lofi">Lo-fi 放松</option><option value="funk">Funk 律动</option><option value="arcade">复古街机</option><option value="xmas">圣诞派对</option><option value="disco">Disco 派对</option><option value="house">House 电音</option><option value="trap">嘻哈 Trap</option><option value="latin">拉丁热舞</option><option value="yt">YouTube 链接…</option><option value="off">关</option></select> <input type="range" id="musVol" min="0" max="100" value="60" style="width:70px;vertical-align:middle" title="音量"> <label style="margin-left:6px" title="结束后可下载整组跳舞视频"><input type="checkbox" id="recChk" checked> 录像</label> <span id="ytWrap" style="display:none"><input id="ytUrl" placeholder="粘贴 YouTube 链接，按 Enter" style="width:200px;font-size:12px"> <span id="ytMsg" style="font-size:11px;color:#fa8"></span></span></label>
+    <label style="font-size:12px;color:#9ab;white-space:nowrap">音乐 <select id="musSel" style="font-size:12px"><option value="pop" selected>流行电子</option><option value="lofi">Lo-fi 放松</option><option value="funk">Funk 律动</option><option value="arcade">复古街机</option><option value="xmas">圣诞派对</option><option value="disco">Disco 派对</option><option value="house">House 电音</option><option value="trap">嘻哈 Trap</option><option value="latin">拉丁热舞</option><option value="yt">YouTube 链接…</option><option value="off">关</option></select> <input type="range" id="musVol" min="0" max="100" value="60" style="width:70px;vertical-align:middle" title="音量"> <label style="margin-left:6px" title="结束后可下载整组跳舞视频"><input type="checkbox" id="recChk" checked> 录像</label> <label style="margin-left:6px" title="结束后把视频传到你的 Google Drive，手机扫码下载"><input type="checkbox" id="shareChk"> ☁️扫码下载</label> <span id="ytWrap" style="display:none"><input id="ytUrl" placeholder="粘贴 YouTube 链接，按 Enter" style="width:200px;font-size:12px"> <span id="ytMsg" style="font-size:11px;color:#fa8"></span></span></label>
     <div id="fxWrap" style="position:relative;font-size:12px">
       <button type="button" id="fxBtn" style="font-size:12px;padding:7px 10px">显示效果 ▾</button>
       <div id="fxList" class="hidden" style="position:absolute;right:0;top:112%;z-index:60;background:#14142a;border:1px solid #2c2c55;border-radius:10px;padding:8px 12px;min-width:230px;box-shadow:0 10px 30px #000b;line-height:1.9;color:#cfe">
@@ -111,6 +111,7 @@
         <h3 id="sumTitle">最终排名</h3>
         <div id="sumRows"></div>
         <div id="recBox" style="margin-top:14px;text-align:center;font-size:13px;color:#9ab"></div>
+        <div id="shareBox" style="margin-top:10px;text-align:center;font-size:13px;color:#9ab"></div>
         <div style="margin-top:16px;text-align:center"><button class="primary" id="againBtn">再来一次</button></div>
       </div>
     </div>
@@ -809,6 +810,113 @@ const MUS = (() => {
 window.__MUS = MUS;
 
 
+// ---------- 极简二维码 ----------
+// 极简二维码生成（字节模式，纠错等级 M，版本 1–10，足够放一个网址）。不依赖任何外部库，离线也能用。
+const QR = (() => {
+  const ECC = [-1, 10, 16, 26, 18, 24, 16, 18, 22, 22, 26], BLK = [-1, 1, 1, 2, 2, 4, 4, 4, 5, 5, 5];
+  const rawModules = v => { let r = (16 * v + 128) * v + 64; if (v >= 2) { const n = Math.floor(v / 7) + 2; r -= (25 * n - 10) * n - 55; if (v >= 7) r -= 36; } return r; };
+  const dataCw = v => Math.floor(rawModules(v) / 8) - ECC[v] * BLK[v];
+  const mul = (x, y) => { let z = 0; for (let i = 7; i >= 0; i--) { z = (z << 1) ^ ((z >>> 7) * 0x11D); z ^= ((y >>> i) & 1) * x; } return z; };
+  function rsDiv(data, deg) {
+    const g = new Array(deg).fill(0); g[deg - 1] = 1; let r = 1;
+    for (let i = 0; i < deg; i++) { for (let j = 0; j < deg; j++) { g[j] = mul(g[j], r); if (j + 1 < deg) g[j] ^= g[j + 1]; } r = mul(r, 2); }
+    const res = new Array(deg).fill(0);
+    for (const b of data) { const f = b ^ res.shift(); res.push(0); g.forEach((c, i) => { res[i] ^= mul(c, f); }); }
+    return res;
+  }
+  function make(text) {
+    const bytes = [...new TextEncoder().encode(text)];
+    let ver = 1; while (ver <= 10) { const cc = ver < 10 ? 8 : 16; if (4 + cc + bytes.length * 8 <= dataCw(ver) * 8) break; ver++; }
+    if (ver > 10) throw new Error('too long');
+    const bits = []; const put = (v, n) => { for (let i = n - 1; i >= 0; i--) bits.push((v >>> i) & 1); };
+    put(4, 4); put(bytes.length, ver < 10 ? 8 : 16); bytes.forEach(b => put(b, 8));
+    const cap = dataCw(ver) * 8; put(0, Math.min(4, cap - bits.length)); while (bits.length % 8) bits.push(0);
+    for (let p = 0xEC; bits.length < cap; p ^= 0xEC ^ 0x11) put(p, 8);
+    const cw = []; for (let i = 0; i < bits.length; i += 8) cw.push(parseInt(bits.slice(i, i + 8).join(''), 2));
+    const nb = BLK[ver], el = ECC[ver], raw = Math.floor(rawModules(ver) / 8), ns = nb - raw % nb, sl = Math.floor(raw / nb);
+    const blocks = []; for (let i = 0, k = 0; i < nb; i++) { const len = sl - el + (i < ns ? 0 : 1); const d = cw.slice(k, k + len); k += len; const e = rsDiv(d, el); if (i < ns) d.push(0); blocks.push(d.concat(e)); }
+    const all = []; for (let i = 0; i < blocks[0].length; i++) blocks.forEach((b, j) => { if (i !== sl - el || j >= ns) all.push(b[i]); });
+    const size = ver * 4 + 17, M = Array.from({ length: size }, () => new Array(size).fill(false)), F = Array.from({ length: size }, () => new Array(size).fill(false));
+    const setF = (x, y, d) => { M[y][x] = d; F[y][x] = true; };
+    for (let i = 0; i < size; i++) { setF(6, i, i % 2 === 0); setF(i, 6, i % 2 === 0); }
+    const finder = (cx, cy) => { for (let dy = -4; dy <= 4; dy++) for (let dx = -4; dx <= 4; dx++) { const d = Math.max(Math.abs(dx), Math.abs(dy)), x = cx + dx, y = cy + dy; if (x >= 0 && x < size && y >= 0 && y < size) setF(x, y, d !== 2 && d !== 4); } };
+    finder(3, 3); finder(size - 4, 3); finder(3, size - 4);
+    if (ver >= 2) { const n = Math.floor(ver / 7) + 2, step = Math.ceil((ver * 4 + 4) / (n * 2 - 2)) * 2, pos = [6]; for (let p = size - 7; pos.length < n; p -= step) pos.splice(1, 0, p);
+      pos.forEach((cy, i) => pos.forEach((cx, j) => { if ((i === 0 && j === 0) || (i === 0 && j === n - 1) || (i === n - 1 && j === 0)) return; for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) setF(cx + dx, cy + dy, Math.max(Math.abs(dx), Math.abs(dy)) !== 1); })); }
+    const fmt = mask => { let d = (0 << 3) | mask, r = d; for (let i = 0; i < 10; i++) r = (r << 1) ^ ((r >>> 9) * 0x537); const b = ((d << 10) | r) ^ 0x5412, g = i => ((b >>> i) & 1) !== 0;
+      for (let i = 0; i <= 5; i++) setF(8, i, g(i)); setF(8, 7, g(6)); setF(8, 8, g(7)); setF(7, 8, g(8)); for (let i = 9; i < 15; i++) setF(14 - i, 8, g(i));
+      for (let i = 0; i < 8; i++) setF(size - 1 - i, 8, g(i)); for (let i = 8; i < 15; i++) setF(8, size - 15 + i, g(i)); setF(8, size - 8, true); };
+    fmt(0);
+    if (ver >= 7) { let r = ver; for (let i = 0; i < 12; i++) r = (r << 1) ^ ((r >>> 11) * 0x1F25); const b = (ver << 12) | r; for (let i = 0; i < 18; i++) { const bit = ((b >>> i) & 1) !== 0, a = size - 11 + i % 3, c = Math.floor(i / 3); setF(a, c, bit); setF(c, a, bit); } }
+    let i = 0; for (let right = size - 1; right >= 1; right -= 2) { if (right === 6) right = 5; for (let v = 0; v < size; v++) for (let j = 0; j < 2; j++) { const x = right - j, up = ((right + 1) & 2) === 0, y = up ? size - 1 - v : v; if (!F[y][x] && i < all.length * 8) { M[y][x] = ((all[i >>> 3] >>> (7 - (i & 7))) & 1) !== 0; i++; } } }
+    const masks = [(x, y) => (x + y) % 2 === 0, (x, y) => y % 2 === 0, (x, y) => x % 3 === 0, (x, y) => (x + y) % 3 === 0, (x, y) => (Math.floor(x / 3) + Math.floor(y / 2)) % 2 === 0, (x, y) => x * y % 2 + x * y % 3 === 0, (x, y) => (x * y % 2 + x * y % 3) % 2 === 0, (x, y) => ((x + y) % 2 + x * y % 3) % 2 === 0];
+    const apply = m => { for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) if (!F[y][x] && masks[m](x, y)) M[y][x] = !M[y][x]; };
+    const penalty = () => { let p = 0; const runs = line => { let s = 0, n = 1; for (let k = 1; k <= line.length; k++) { if (k < line.length && line[k] === line[k - 1]) n++; else { if (n >= 5) s += n - 2; n = 1; } } return s; };
+      for (let y = 0; y < size; y++) p += runs(M[y]); for (let x = 0; x < size; x++) p += runs(M.map(r => r[x]));
+      for (let y = 0; y < size - 1; y++) for (let x = 0; x < size - 1; x++) if (M[y][x] === M[y][x + 1] && M[y][x] === M[y + 1][x] && M[y][x] === M[y + 1][x + 1]) p += 3;
+      let dark = 0; M.forEach(r => r.forEach(c => { if (c) dark++; })); p += Math.floor(Math.abs(dark * 20 - size * size * 10) / (size * size)) * 10; return p; };
+    let best = 0, bp = 1e9; for (let m = 0; m < 8; m++) { apply(m); fmt(m); const pn = penalty(); if (pn < bp) { bp = pn; best = m; } apply(m); }
+    apply(best); fmt(best); return M;
+  }
+  function draw(canvas, text, px) { const M = make(text), n = M.length + 8; canvas.width = canvas.height = n * px; const c = canvas.getContext('2d'); c.fillStyle = '#fff'; c.fillRect(0, 0, n * px, n * px); c.fillStyle = '#000'; M.forEach((r, y) => r.forEach((d, x) => { if (d) c.fillRect((x + 4) * px, (y + 4) * px, px, px); })); }
+  return { make, draw };
+})();
+
+
+// ---------- 扫码下载：视频传到你自己的 Google Drive（仅限本应用创建的文件），生成只有这一局才有的随机链接 ----------
+// 链接是“知道网址的人可查看”，网址里带一长串随机码；视频会在 12 小时后、下一次上传时自动清理，也可以点“撤销”立刻删除。
+const SHARE = { cid: '119120521399-nqi7v5uem5tbias12062a9ov2l7adgu0.apps.googleusercontent.com', tok: null, exp: 0, cl: null, fileId: null, loading: null, err: '' };
+function shareOn() { return $('shareChk').checked && $('recChk').checked; }
+function shareLoad() {
+  if (SHARE.loading) return SHARE.loading;
+  SHARE.loading = new Promise((res, rej) => {
+    const init = () => { try { SHARE.cl = google.accounts.oauth2.initTokenClient({ client_id: SHARE.cid, scope: 'https://www.googleapis.com/auth/drive.file', callback: () => {} }); res(); } catch (e) { rej(e); } };
+    if (window.google && google.accounts && google.accounts.oauth2) return init();
+    const s = document.createElement('script'); s.src = 'https://accounts.google.com/gsi/client'; s.onload = init; s.onerror = () => rej(new Error('连不上 Google')); document.head.appendChild(s);
+  });
+  SHARE.loading.catch(() => { SHARE.loading = null; });
+  return SHARE.loading;
+}
+function shareAuth() {            // 必须在点击事件里调用（会弹出 Google 登录/授权小窗）
+  return new Promise((res, rej) => {
+    if (!SHARE.cl) return rej(new Error(location.protocol === 'file:' ? '请用 start_dance.bat 打开本页' : 'Google 登录组件还没加载好'));
+    SHARE.cl.callback = r => { if (r.error) rej(new Error(r.error)); else { SHARE.tok = r.access_token; SHARE.exp = Date.now() + (r.expires_in - 120) * 1000; res(); } };
+    SHARE.cl.error_callback = e => rej(new Error(e && e.type || '登录窗口被关闭'));
+    SHARE.cl.requestAccessToken({ prompt: '' });
+  });
+}
+const shareHdr = () => ({ Authorization: 'Bearer ' + SHARE.tok });
+async function shareCleanup() {   // 删掉本应用传过的、超过 12 小时的旧视频
+  try {
+    const cut = new Date(Date.now() - 12 * 3600e3).toISOString();
+    const r = await fetch('https://www.googleapis.com/drive/v3/files?pageSize=100&fields=files(id)&q=' + encodeURIComponent("name contains 'dance-' and createdTime < '" + cut + "' and trashed = false"), { headers: shareHdr() });
+    if (!r.ok) return; const j = await r.json();
+    for (const f of j.files || []) await fetch('https://www.googleapis.com/drive/v3/files/' + f.id, { method: 'DELETE', headers: shareHdr() });
+  } catch (e) {}
+}
+async function shareUpload(b) {
+  const sb = $('shareBox'); if (!sb) return;
+  const retry = msg => { sb.innerHTML = '<div style="color:#fa8;margin-bottom:6px">' + msg + '</div><button class="primary" id="shareLogin">🔐 登录 Google 并生成二维码</button>'; $('shareLogin').onclick = async () => { try { await shareLoad(); await shareAuth(); shareUpload(b); } catch (e) { retry('登录没成功：' + e.message); } }; };
+  if (!SHARE.tok || Date.now() > SHARE.exp) return retry('需要先登录一次 Google（只授权本应用创建的文件）');
+  try {
+    sb.textContent = '☁️ 正在上传到你的 Google Drive…';
+    await shareCleanup();
+    const ext = b.type.includes('mp4') ? 'mp4' : 'webm', meta = { name: 'dance-' + Date.now() + '.' + ext, mimeType: b.type }, B = 'dsb' + Math.random().toString(36).slice(2);
+    const body = new Blob(['--' + B + '\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n', JSON.stringify(meta), '\r\n--' + B + '\r\nContent-Type: ' + b.type + '\r\n\r\n', b, '\r\n--' + B + '--']);
+    const r = await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id', { method: 'POST', headers: Object.assign({ 'Content-Type': 'multipart/related; boundary=' + B }, shareHdr()), body });
+    if (r.status === 401) { SHARE.tok = null; return retry('登录已过期，请重新登录'); }
+    if (!r.ok) throw new Error('上传失败（' + r.status + '）');
+    SHARE.fileId = (await r.json()).id;
+    const pr = await fetch('https://www.googleapis.com/drive/v3/files/' + SHARE.fileId + '/permissions', { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, shareHdr()), body: JSON.stringify({ role: 'reader', type: 'anyone', allowFileDiscovery: false }) });
+    if (!pr.ok) throw new Error('设置分享失败（' + pr.status + '）');
+    const url = 'https://drive.google.com/file/d/' + SHARE.fileId + '/view';
+    sb.innerHTML = '<canvas id="qrCv" style="width:200px;height:200px;image-rendering:pixelated;background:#fff;border-radius:8px"></canvas><div style="margin-top:6px">📱 用手机扫码，打开后点下载</div><div style="font-size:11px;color:#789;margin-top:2px">只有扫到这个码（或拿到链接）的人能看；12 小时后自动清理</div><div style="margin-top:6px"><button id="shareDel">撤销分享并删除视频</button></div>';
+    QR.draw($('qrCv'), url, 8);
+    $('shareDel').onclick = async () => { try { await fetch('https://www.googleapis.com/drive/v3/files/' + SHARE.fileId, { method: 'DELETE', headers: shareHdr() }); sb.textContent = '已删除，二维码失效。'; } catch (e) { sb.textContent = '删除失败：' + e.message; } };
+    window.__share = { url, id: SHARE.fileId };
+  } catch (e) { sb.innerHTML = '<div style="color:#f88">' + e.message + '</div>'; }
+}
+
 // ---------- 录像（整组一个视频，含画面效果、分数和音乐；全程在本机浏览器里完成） ----------
 // 画面用 canvas.captureStream 取，编码由浏览器在独立线程完成，不占用识别/追踪/计分的主线程。
 const REC = { mr: null, chunks: [], blob: null, url: null, stream: null, tabStream: null, mime: '', t0: 0 };
@@ -823,7 +931,7 @@ async function recTabAudio() {      // 选了 YouTube 音乐时：请你在弹�
 function recNote(t) { const b = $('recBox'); if (b) b.dataset.note = t; }
 function recStart() {
   try { if (REC.url) { URL.revokeObjectURL(REC.url); REC.url = null; } } catch (e) {}
-  REC.blob = null; REC.chunks = []; REC.mr = null; $('recBox').innerHTML = '';
+  REC.blob = null; REC.chunks = []; REC.mr = null; $('recBox').innerHTML = ''; $('shareBox').innerHTML = '';
   if (!$('recChk').checked || !window.MediaRecorder || !canvas.captureStream) return;
   try {
     // 录制用一张更小的画布（854×480，24 帧）：编码量只有原画面的一半左右，对游戏主循环的影响更小
@@ -858,6 +966,7 @@ async function recFinish() {
   const ext = b.type.includes('mp4') ? 'mp4' : 'webm', mb = (b.size / 1048576).toFixed(1);
   box.innerHTML = '<a class="primary" style="display:inline-block;padding:8px 16px;border-radius:10px;text-decoration:none" download="dance-' + new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-') + '.' + ext + '" href="' + REC.url + '">🎬 下载本局视频（' + mb + ' MB）</a>' + (box.dataset.note ? '<div style="color:#fa8;margin-top:6px">' + box.dataset.note + '</div>' : '');
   window.__rec = { size: b.size, type: b.type, secs: (performance.now() - REC.t0) / 1000 };
+  if (shareOn()) shareUpload(b);
 }
 
 // ---------- YouTube 链接当背景音乐（用 YouTube 官方内嵌播放器，右下角一个小窗；不用跳转到 YouTube） ----------
@@ -1044,6 +1153,7 @@ function renderBoard() {
 
 // ---------- 流程 ----------
 async function start() {
+  if (shareOn() && (!SHARE.tok || Date.now() > SHARE.exp)) { shareLoad().then(() => shareAuth()).catch(() => {}); }   // 趁点击开始的瞬间先登录，结束后就不用再弹窗
   MUS.unlock();                                       // 必须在点击的瞬间创建音频，浏览器才允许出声
   if ($('recChk').checked && $('musSel').value === 'yt') REC.tabStream = await recTabAudio();
   $('recBox').dataset.note = REC.tabStream ? '' : ($('recChk').checked && $('musSel').value === 'yt' ? '没有授权标签页音频，这局的视频将没有 YouTube 的声音' : '');
@@ -1126,6 +1236,9 @@ $('musVol').addEventListener('change', () => { try { localStorage.setItem('dance
 MUS.setVol($('musVol').value / 100);
 $('ytWrap').style.display = $('musSel').value === 'yt' ? '' : 'none';
 try { $('ytUrl').value = localStorage.getItem('danceYt') || ''; } catch (e) {}
+try { $('shareChk').checked = localStorage.getItem('danceShare') === '1'; } catch (e) {}
+$('shareChk').addEventListener('change', () => { try { localStorage.setItem('danceShare', $('shareChk').checked ? '1' : '0'); } catch (e) {} if ($('shareChk').checked) { shareLoad().then(() => shareAuth()).catch(e => { $('shareChk').title = '登录没成功：' + e.message; }); } });
+if ($('shareChk').checked) shareLoad().catch(() => {});
 $('startBtn').addEventListener('click', start);
 $('bigStart').addEventListener('click', start);
 $('stopBtn').addEventListener('click', finish);
