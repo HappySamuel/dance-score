@@ -20,13 +20,13 @@ Write-Host '   ──────────────────' -Foregrou
 $l = New-Object System.Net.HttpListener
 $l.Prefixes.Add("http://localhost:$port/")
 try { $l.Start() } catch { Write-Host "端口 $port 被占用或无法启动：$_"; Read-Host "按 Enter 退出"; exit }
-Write-Host "   游戏已在浏览器打开：http://localhost:$port/dance_v3_plus.html" -ForegroundColor Yellow
+Write-Host "   游戏已在浏览器打开：http://localhost:$port/dance.html" -ForegroundColor Yellow
 Write-Host "   玩完关掉这个窗口即可（它在任务栏里）" -ForegroundColor DarkGray
-Start-Process "http://localhost:$port/dance_v3_plus.html"
+Start-Process "http://localhost:$port/dance.html"
 while ($l.IsListening) {
   $c = $l.GetContext()
   $p = [Uri]::UnescapeDataString($c.Request.Url.AbsolutePath.TrimStart('/'))
-  if (-not $p) { $p = 'dance_v3_plus.html' }
+  if (-not $p) { $p = 'dance.html' }
   $f = Join-Path $root $p
   # 只提供本文件夹里的 .html 文件，其他一概不给
   if ($p -notmatch '[\\/]' -and $p -like '*.html' -and (Test-Path -LiteralPath $f -PathType Leaf)) {
