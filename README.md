@@ -1,5 +1,11 @@
 # dance-score · AI 舞蹈打分器
 
+**How it plays / 使用演示：**
+
+![AI Dance Score demo](dance-demo.gif)
+
+<sub>示意动画（卡通人物，非真人录像）：开始 → 站位 → 倒数 → 跳舞计分 → 排名与扫码下载。</sub>
+
 在浏览器里用摄像头给多人跳舞打分。人体识别用 MediaPipe（在你自己的电脑里运行，画面不会上传）。
 
 ## 文件
