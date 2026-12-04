@@ -102,7 +102,7 @@
 
     <div class="overlay" id="overlay">
       <div style="font-size:26px;font-weight:800">让所有人全身入镜，站开一点</div>
-      <div style="color:#aab;max-width:560px;line-height:1.8">点击 <b>START</b> 并允许摄像头。每个进入画面的人会自动获得一个编号和颜色，头顶显示自己的分数，右侧是实时排名榜。<br>建议人与人之间留出空隙，不要重叠或交换位置。</div>
+      <div style="color:#aab;max-width:560px;line-height:1.8">点击 <b>START</b> 并允许摄像头。每个进入画面的人会自动获得一个编号和颜色，头顶显示自己的分数，右侧是实时排名榜。<br>建议人与人之间留出空隙，不要重叠或交换位置。<br><span style="font-size:13px;color:#789">玩的时候按 <b>ESC</b> 随时回到这个页面；要关闭整个程序，按 <b>Alt + F4</b>。</span></div>
       <button class="primary" id="bigStart">START</button>
     </div>
 
@@ -1351,6 +1351,12 @@ $('stopBtn').addEventListener('click', finish);
 $('againBtn').addEventListener('click', () => { $('summaryLayer').classList.add('hidden'); $('overlay').classList.remove('hidden'); resetSteps(); });
 $('refreshCams').addEventListener('click', listCameras);
 if (navigator.mediaDevices && navigator.mediaDevices.enumerateDevices) listCameras();
+// 心跳：让启动器知道页面还开着；页面一关，后台小服务器和黑窗口自动结束
+if (location.protocol.indexOf('http') === 0) {
+  const ping = () => fetch('/ping', { cache: 'no-store' }).catch(() => {});
+  ping(); setInterval(ping, 5000);
+  addEventListener('pagehide', () => { try { navigator.sendBeacon('/bye'); } catch (e) {} });
+}
 </script>
 <div id="ytBox" style="position:fixed;left:8px;bottom:8px;width:200px;height:113px;z-index:30;display:none;background:#000;border-radius:6px;overflow:hidden"><div id="ytPlayer"></div></div>
 </body>
