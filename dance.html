@@ -540,7 +540,7 @@ function applyDetections(res, tDet) {
     const dets = (res && res.landmarks ? res.landmarks : []).map(lm => describe(lm));
     if (dets.length && !personSeenOnce) { personSeenOnce = true; setStep('s4', 'ok', '已识别到人体，开始跳吧！'); }
     if (phase !== 'play') {
-      prep.dets = dets.map(d => ({ lm: d.lm, full: fullBody(d.lm) })); prep.n = dets.length; prep.full = prep.dets.filter(d => d.full).length;
+      prep.dets = dets.map(d => ({ lm: d.lm, full: fullBody(d.lm), d })); prep.n = dets.length; prep.full = prep.dets.filter(d => d.full).length;
       const ready = prep.n >= 1 && prep.full === prep.n;
       if (!ready) prep.okSince = 0; else if (!prep.okSince) prep.okSince = performance.now();
       return;
@@ -1336,6 +1336,14 @@ async function start() {
     await new Promise(r => setTimeout(r, 4000));           // 3, 2, 1, START!
     if (!running) { phase = 'play'; return; }
     players = []; candidates = []; stars = []; nextId = 1; boardTimer = 0; lastT = performance.now();
+    {                                                      // START 的一刻直接用倒数期间已经认出的人建立玩家（从左到右编号），不再重新等“连续 10 帧”确认，计分立刻开始
+      const nowS = performance.now();
+      (prep.dets || []).filter(x => x.d && x.d.sOk).sort((a, b) => b.d.c.x - a.d.c.x).slice(0, maxPlayers).forEach(x => {
+        const d = x.d, P = newPlayer(nextId++); P.lm = d.lm; P.c = d.c; P.seen = true; P.lastSeen = nowS; P.cT = nowS; P.size = d.size;
+        if (d.hist) { P.tpl = Float32Array.from(d.hist); P.tn = 1; }
+        players.push(P);
+      });
+    }
     remaining = duration; totalSecs = 0;
     phase = 'play';                                        // 从这一刻起才打分
     recStart();                                            // 同时开始录像
@@ -1373,7 +1381,7 @@ document.addEventListener('keydown', e => {
   if (document.activeElement && document.activeElement.tagName === 'INPUT' && document.activeElement.id === 'ytUrl') document.activeElement.blur();
   if (running || starting || !$('summaryLayer').classList.contains('hidden')) { e.preventDefault(); abortToStart(); }
 });
-window.__dbg = () => ({ running, phase, starting, abortFlag });
+window.__dbg = () => ({ running, phase, starting, abortFlag, np: players.length, sc: players.map(q => Math.round(q.score)) });
 function grade(avg) { return avg >= 90 ? 'SSS' : avg >= 70 ? 'S' : avg >= 50 ? 'A' : avg >= 30 ? 'B' : 'C'; }
 
 function finish() {
