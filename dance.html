@@ -535,7 +535,9 @@ function drawStar(cx, cy, R, rot) {
   ctx.closePath(); ctx.fill();
 }
 
+let detDt = 0.05, lastApT = 0;                  // 识别结果的平均间隔（秒）：人越多、识别越慢，这个值越大
 function applyDetections(res, tDet) {
+    { const gap = lastApT ? Math.min(1.5, Math.max(0.005, (tDet - lastApT) / 1000)) : 0.05; lastApT = tDet; detDt = detDt * 0.85 + gap * 0.15; }
     grabFrame(video);
     const dets = (res && res.landmarks ? res.landmarks : []).map(lm => describe(lm));
     if (dets.length && !personSeenOnce) { personSeenOnce = true; setStep('s4', 'ok', '已识别到人体，开始跳吧！'); }
@@ -553,13 +555,13 @@ function applyDetections(res, tDet) {
         if (d.ok) P.size = P.size ? P.size * 0.9 + d.size * 0.1 : d.size;
         const a = analyse(d.lm, tDet, P);
         if (a) {
-          P.motionEMA = P.motionEMA * 0.75 + a.total * 0.25;
+          { const gp = P.aT ? Math.min(1.5, Math.max(0.01, (tDet - P.aT) / 1000)) : 0.045, al = 1 - Math.exp(-gp / 0.15); P.aT = tDet; P.motionEMA += (a.total - P.motionEMA) * al; }
           if (!P.isMoving && P.motionEMA > ON) P.isMoving = true;               // 迟滞，避免抖动误判
           else if (P.isMoving && P.motionEMA < OFF) P.isMoving = false;
           if (P.isMoving) { P.upperSum += a.up; P.lowerSum += a.lo; }
         } else if (P.partial) { P.motionEMA *= 0.9; if (P.motionEMA < OFF) P.isMoving = false; }
       } else {
-        if (tDet - P.lastSeen > 400) { P.seen = false; P.lm = null; P.buf = []; P.motionEMA *= 0.8; P.isMoving = false; }   // 漏检 0.4 秒内不清零
+        if (tDet - P.lastSeen > Math.min(1800, Math.max(400, 3.5 * detDt * 1000))) { P.seen = false; P.lm = null; P.buf = []; P.motionEMA *= 0.8; P.isMoving = false; }   // 漏检 0.4 秒内不清零
       }
     });
 }
@@ -1118,7 +1120,7 @@ function onFrame(now) {
     const dtv = lastDetT ? Math.min(0.2, Math.max(0.016, (now - lastDetT) / 1000)) : 0.033;
     lastDetT = now;
     const scanMode = $('detSel').value === 'scan' && !!imgLm;
-    WIN = scanMode ? 1000 : 600; MINS = scanMode ? 4 : 5;
+    WIN = Math.max(scanMode ? 1000 : 600, Math.min(2600, 5.5 * detDt * 1000)); MINS = scanMode ? 4 : 5;
     if (scanMode) {
       scanBusy = true; const s0 = performance.now();
       scanDetect().then(lms => applyDetections({ landmarks: lms }, (s0 + performance.now()) / 2))
