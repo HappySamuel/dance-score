@@ -471,8 +471,8 @@ function assignDetections(dets, now) {
   const rs = [...result.entries()];
   for (let i = 0; i < rs.length; i++) for (let j = i + 1; j < rs.length; j++) {
     const [pa, da] = rs[i], [pb, db] = rs[j];
-    if (dd(dets[da], dets[db]) < 0.15) {                                      // 两人靠得太近：分不清时，这段时间不计分
-      const A = players[pa], B = players[pb];
+    const A = players[pa], B = players[pb], thr = Math.min(0.15, 0.6 * ((A.size || 0.1) + (B.size || 0.1)));   // 靠近的判定随肩宽缩放：人多时每个人在画面里本来就窄
+    if (dd(dets[da], dets[db]) < thr) {                                      // 两人几乎重叠：分不清时，这段时间不计分
       const similar = !(A.tpl && B.tpl && A.tn >= 12 && B.tn >= 12) || bhatt(A.tpl, B.tpl) < 0.3;
       if (similar) { A.hold = true; B.hold = true; }
     }
@@ -1340,7 +1340,7 @@ async function start() {
       const nowS = performance.now();
       (prep.dets || []).filter(x => x.d && x.d.sOk).sort((a, b) => b.d.c.x - a.d.c.x).slice(0, maxPlayers).forEach(x => {
         const d = x.d, P = newPlayer(nextId++); P.lm = d.lm; P.c = d.c; P.seen = true; P.lastSeen = nowS; P.cT = nowS; P.size = d.size;
-        if (d.hist) { P.tpl = Float32Array.from(d.hist); P.tn = 1; }
+        if (d.hist) { P.tpl = Float32Array.from(d.hist); P.tn = 12; }   // 与原来“连续确认”建立的玩家一致：外观模板视为已成熟
         players.push(P);
       });
     }
